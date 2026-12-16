@@ -91,6 +91,10 @@ export const widgetWizardWidget = defineWidget<Record<string, never>>({
       // the Wizard's logic is ~160 KB that only an open Wizard needs.
       const [{ useWizardConversations }, { formatWizardTranscript, wizardMcpContinuationPrompt }] =
         await Promise.all([import("../useWizardConversations"), import("../widgetWizardLogic")]);
+      // Cards ask this Wizard for "What should be different?" changes (see
+      // quickEdit.ts). Installed before the view mounts, which is when the
+      // window hands over a request that was waiting for it.
+      (await import("../quickEdit")).installQuickEdit(ctx.wizard);
       const conversations = useWizardConversations(ctx.wizard, ctx.data);
       await conversations.hydrate();
       return {

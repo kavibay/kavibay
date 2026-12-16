@@ -60,6 +60,15 @@ const props = withDefaults(
      * promise an edit it cannot make.
      */
     canEditInWizard?: boolean;
+    /**
+     * When true, offer "Reset to original": this card shows a customized copy
+     * standing in for a built-in widget.
+     */
+    canResetToOriginal?: boolean;
+    /** When true, offer "Customize…": rebuild this built-in in the Wizard. */
+    canCustomize?: boolean;
+    /** When true, offer "Change…": the card's own "What should be different?" field. */
+    canQuickEdit?: boolean;
     /** Shows the chat button: the widget offers the host's chat panel (`ui.chat`). */
     canChat?: boolean;
     /** The chat panel is open beside this card. */
@@ -141,6 +150,12 @@ const emit = defineEmits<{
   share: [];
   /** Reopen this widget's own package in the Widget Wizard. */
   "edit-in-wizard": [];
+  /** Show the built-in again instead of its customized copy. */
+  "reset-to-original": [];
+  /** Open the Wizard on an editable copy of this built-in. */
+  customize: [];
+  /** Open the "What should be different?" field on this card. */
+  "quick-edit": [];
   "toggle-chat": [];
   hide: [];
   /** Leave the desk and open in the palette panel instead. */
@@ -547,6 +562,27 @@ function onEditInWizard() {
   menuOpen.value = false;
   removeChoiceOpen.value = false;
   emit("edit-in-wizard");
+}
+
+/** Hand this built-in to the Wizard as the start of a copy; close the menu first. */
+function onCustomize() {
+  menuOpen.value = false;
+  removeChoiceOpen.value = false;
+  emit("customize");
+}
+
+/** Open the card's own change field; close the menu first. */
+function onQuickEdit() {
+  menuOpen.value = false;
+  removeChoiceOpen.value = false;
+  emit("quick-edit");
+}
+
+/** Go back to the built-in this card's copy stands in for; close the menu first. */
+function onResetToOriginal() {
+  menuOpen.value = false;
+  removeChoiceOpen.value = false;
+  emit("reset-to-original");
 }
 
 /** Emit duplicate and close the menu. */
@@ -1249,12 +1285,24 @@ watch(
         </button>
       </div>
       <div
-        v-if="canEditInWizard"
+        v-if="canQuickEdit || canEditInWizard || canResetToOriginal || canCustomize"
         class="widget-menu-toolbar widget-menu-toolbar--settings"
         role="group"
         aria-label="Widget authoring"
       >
         <button
+          v-if="canQuickEdit"
+          type="button"
+          role="menuitem"
+          class="widget-menu-tool widget-menu-tool--labeled"
+          aria-label="Change"
+          @click="onQuickEdit"
+        >
+          <SparklesIcon class="widget-menu-tool-icon" :size="16" />
+          Change…
+        </button>
+        <button
+          v-if="canEditInWizard"
           type="button"
           role="menuitem"
           class="widget-menu-tool widget-menu-tool--labeled"
@@ -1263,26 +1311,6 @@ watch(
         >
           <SparklesIcon class="widget-menu-tool-icon" :size="16" />
           Edit in Wizard
-        </button>
-      </div>
-      <div
-        v-if="hasAbout"
-        class="widget-menu-toolbar widget-menu-toolbar--settings"
-        role="group"
-        aria-label="Widget information"
-      >
-        <button
-          type="button"
-          role="menuitem"
-          class="widget-menu-tool widget-menu-tool--labeled"
-          aria-label="About"
-          @click="onAbout"
-        >
-          <svg class="widget-menu-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
-            <path d="M12 11v6M12 7h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          </svg>
-          About
         </button>
         <button
           v-if="canCustomize"
@@ -1307,6 +1335,26 @@ watch(
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" />
           </IconBase>
           Reset to original
+        </button>
+      </div>
+      <div
+        v-if="hasAbout"
+        class="widget-menu-toolbar widget-menu-toolbar--settings"
+        role="group"
+        aria-label="Widget information"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          class="widget-menu-tool widget-menu-tool--labeled"
+          aria-label="About"
+          @click="onAbout"
+        >
+          <svg class="widget-menu-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+            <path d="M12 11v6M12 7h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          About
         </button>
       </div>
       <!-- Placed on several desks: take it off this one vs delete it for good. -->

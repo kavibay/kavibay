@@ -1,0 +1,28 @@
+{
+  "id": "focus-timer",
+  "name": "Focus timer",
+  "version": "1.0.0",
+  "description": "25 minutes of focus, then a 5 minute break.",
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": {
+      "x": 0,
+      "y": 0
+    },
+    "defaultSize": {
+      "w": 240,
+      "h": 170
+    },
+    "appearance": {
+      "background": "#141a33",
+      "accent": "#f2e3b3",
+      "opacity": 1,
+      "blur": 0,
+      "editable": true
+    }
+  },
+  "commands": [],
+  "permissions": [
+    "storage.instance"
+  ]
+}

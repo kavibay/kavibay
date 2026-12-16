@@ -10,8 +10,21 @@ import type { HostExtensionRef } from "../runtime/runtimeTypes";
 import type { WidgetInstance, WidgetProps } from "./types";
 import { isGalleryWidget } from "./builtinWidgetIds";
 import { canEditInWizard } from "./wizardEditable";
+import { builtinCustomizeBlocker } from "../runtime/customizeBuiltinSource";
+import {
+  acknowledgeOriginalVersion,
+  acknowledgedOriginalVersion,
+  copyStateInstanceId,
+  originalUpdated,
+  overrideAckRevision,
+} from "../runtime/builtinOverride";
+import { getExtension } from "../extensions/registry";
 import { useWidgetData } from "@sdk/useWidgetData";
 import WidgetCard from "./WidgetCard.vue";
+import QuickEditBar from "./QuickEditBar.vue";
+import { quickEditAvailable } from "./quickEditBridge";
+import { useSettingsModal } from "../settings/useSettingsModal";
+import ScopedInstanceId from "./ScopedInstanceId.vue";
 import WidgetAppearanceSettings from "./WidgetAppearanceSettings.vue";
 import {
   effectiveWidgetAppearance,
@@ -81,6 +94,67 @@ const canChat = computed(() => Boolean(chatDefinition(props.def)));
 
 /** Built here, so the Wizard has a draft to reopen. */
 const wizardEditable = computed(() => canEditInWizard(props.def));
+/**
+ * Set when this card shows a customized copy whose original has a different
+ * version than the copy was made from, and "Keep mine" was not chosen for it.
+ */
+const originalUpdate = computed(() => {
+  void overrideAckRevision.value;
+  const builtinId = props.def.replacesBuiltin;
+  const basedOn = props.def.basedOn;
+  if (!builtinId || !basedOn) return null;
+  const current = getExtension(builtinId)?.version;
+  if (!originalUpdated(basedOn.version, current, acknowledgedOriginalVersion(props.def.id))) {
+    return null;
+  }
+  return { builtinId, from: basedOn.version, to: current! };
+});
+
+/** "Keep mine": quiet until the original changes again. */
+function keepMine() {
+  if (originalUpdate.value) acknowledgeOriginalVersion(props.def.id, originalUpdate.value.to);
+}
+
+/** A built-in card whose widget the sandbox can rebuild (see customizeBuiltin.ts). */
+const customizable = computed(
+  () => props.def.origin === "builtin" && builtinCustomizeBlocker(props.instance.typeId) === null,
+);
+
+/**
+ * "Change…": what the card's change field works on. A widget built in the
+ * Wizard (a built-in's copy in use is one too), or a built-in the sandbox can
+ * rebuild, whose ready-made copy is changed and then shown instead.
+ */
+const quickEditTarget = computed((): { packageId?: string; builtin?: string } | null => {
+  if (wizardEditable.value) return { packageId: props.def.id };
+  if (customizable.value) return { builtin: props.instance.typeId };
+  return null;
+});
+const quickEditSupported = ref(false);
+void quickEditAvailable().then((available) => (quickEditSupported.value = available)).catch(() => undefined);
+const quickEditOpen = ref(false);
+
+/** Without a Wizard window (the web build) the change field is the Wizard itself. */
+function openQuickEdit() {
+  if (quickEditSupported.value) {
+    quickEditOpen.value = true;
+  } else if (wizardEditable.value) {
+    emit("edit-in-wizard", props.def.id);
+  } else {
+    emit("customize");
+  }
+}
+
+const settingsModal = useSettingsModal();
+function openAiSettings() {
+  settingsModal.showSection("ai");
+}
+
+function quickEditToWizard(target: { packageId?: string; builtin?: string }) {
+  quickEditOpen.value = false;
+  if (target.packageId) emit("edit-in-wizard", target.packageId);
+  else if (target.builtin) emit("customize");
+}
 
 /**
  * Which frame a package gets, from the manifest's own discriminator.
@@ -311,6 +385,9 @@ onBeforeUnmount(() => stopShareMove?.());
     :has-about="true"
     :can-share="!sharing"
     :can-edit-in-wizard="wizardEditable"
+    :can-reset-to-original="Boolean(def.replacesBuiltin)"
+    :can-customize="customizable"
+    :can-quick-edit="quickEditTarget !== null"
     :can-chat="canChat"
     :chat-open="chatOpen"
     @toggle-chat="$emit('toggle-chat')"
@@ -341,6 +418,9 @@ onBeforeUnmount(() => stopShareMove?.());
     @about="$emit('about')"
     @share="openShare"
     @edit-in-wizard="$emit('edit-in-wizard', def.id)"
+    @reset-to-original="def.replacesBuiltin && $emit('reset-to-original', def.replacesBuiltin)"
+    @customize="$emit('customize')"
+    @quick-edit="openQuickEdit"
     @hide="$emit('hide')"
     @move-to-panel="$emit('move-to-panel')"
     @remove="$emit('remove', $event)"
@@ -350,11 +430,35 @@ onBeforeUnmount(() => stopShareMove?.());
     @resize-end="onResizeEnd"
     @update:content-scale="onContentScale"
   >
-    <ContractPackageWidget
-      v-if="isContractPackage && def.runtimeEntryUrl"
-      :package-id="def.id"
-      :entry-url="def.runtimeEntryUrl"
+    <QuickEditBar
+      v-if="quickEditOpen && quickEditTarget"
+      :target="quickEditTarget"
+      @close="quickEditOpen = false"
+      @open-in-wizard="quickEditToWizard"
+      @open-ai-settings="openAiSettings"
     />
+    <div v-if="originalUpdate" class="original-updated" role="status" data-interactive>
+      <span class="original-updated-text">
+        Original updated ({{ originalUpdate.from }} → {{ originalUpdate.to }})
+      </span>
+      <button
+        type="button"
+        @click="$emit('update-from-original', originalUpdate.builtinId, def.id)"
+      >
+        Update in Wizard
+      </button>
+      <button type="button" @click="keepMine">Keep mine</button>
+      <button type="button" @click="$emit('reset-to-original', originalUpdate.builtinId)">
+        Reset
+      </button>
+    </div>
+    <ScopedInstanceId
+      v-if="isContractPackage && def.runtimeEntryUrl"
+      :id="copyStateInstanceId(def, instance.instanceId)"
+      :key="copyStateInstanceId(def, instance.instanceId)"
+    >
+      <ContractPackageWidget :package-id="def.id" :entry-url="def.runtimeEntryUrl" />
+    </ScopedInstanceId>
     <RuntimeExtensionFrame
       v-else-if="isRuntime && def.runtimeEntryUrl"
       :key="connectionEpoch"

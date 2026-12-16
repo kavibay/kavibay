@@ -1,0 +1,28 @@
+{
+  "id": "checklist",
+  "name": "List",
+  "version": "1.0.0",
+  "description": "A short list to tick off, with room for more.",
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": {
+      "x": 0,
+      "y": 0
+    },
+    "defaultSize": {
+      "w": 240,
+      "h": 220
+    },
+    "appearance": {
+      "background": "#f7e27a",
+      "accent": "#2f3fb0",
+      "opacity": 1,
+      "blur": 0,
+      "editable": true
+    }
+  },
+  "commands": [],
+  "permissions": [
+    "storage.instance"
+  ]
+}

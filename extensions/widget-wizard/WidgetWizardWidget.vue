@@ -50,8 +50,12 @@ import KavibaySelect from "@sdk/KavibaySelect.vue";
 import WizardModelMenu from "./WizardModelMenu.vue";
 import WizardScopeMenu from "./WizardScopeMenu.vue";
 import WizardMcpHelp from "./WizardMcpHelp.vue";
+import { getMcpServerStatus } from "@sdk/mcp/mcpServerApi";
+import { buildMcpSetupPrompt, buildMcpUrl, MCP_DEFAULT_PORT } from "@sdk/mcp/mcpServerLogic";
 import WizardGenerationFrame from "./WizardGenerationFrame.vue";
 import WizardSuggestions from "./WizardSuggestions.vue";
+import WizardTemplateGallery from "./WizardTemplateGallery.vue";
+import type { WizardTemplate } from "./wizardTemplates";
 import WizardConversationMenu from "./WizardConversationMenu.vue";
 import WizardSidebarMenu from "./WizardSidebarMenu.vue";
 import { appendWizardSuggestion, currentWizardSuggestions, type WizardSuggestion } from "./wizardSuggestions";
@@ -1166,14 +1170,6 @@ const transcriptEl = ref<HTMLElement | null>(null);
 const previewDebugTarget = ref<HTMLElement | null>(null);
 const fileInputEl = ref<HTMLInputElement | null>(null);
 const composerEl = ref<HTMLDivElement | null>(null);
-const starterPrompts = [
-  { label: "Countdown", prompt: "A countdown to my next holiday with an editable date and days remaining." },
-  { label: "Water tracker", prompt: "A daily water tracker with a 2 litre goal and a button to log each glass." },
-  { label: "Weekly goal", prompt: "A weekly reading goal of 100 pages with a progress bar and buttons to log pages." },
-  { label: "Habits", prompt: "A habit tracker for reading, exercise and sleep with daily checkboxes and streaks." },
-  { label: "Focus timer", prompt: "A focus timer with 25 minute work sessions, 5 minute breaks and pause and reset buttons." },
-  { label: "Checklist", prompt: "A morning checklist with editable tasks that resets each day." },
-];
 const integrationMenuEl = ref<HTMLElement | null>(null);
 const integrationMenuOpen = ref(false);
 const integrationQuery = ref("");
@@ -2766,6 +2762,184 @@ async function startProjectFromPalette(): Promise<void> {
 }
 
 /**
+ * Sent with the next turn only, after the person's text, and never shown:
+ * the built-in's source and the rules its copy must follow ("Customize…").
+ * Memory only — a project left unsent and reopened later simply has none.
+ */
+const pendingBuiltinContext = ref<string | null>(null);
+
+/**
+ * "Customize…" mode: the Wizard trimmed to what changing a built-in needs.
+ *
+ * No sidebar, no name, no code or API tabs: the copy, one field for "what
+ * should be different", a few starting points, and Apply, which saves the copy
+ * and shows it on the built-in's cards in one step. "Full Wizard" drops back
+ * to the whole thing for the same project. Memory only, like the context.
+ */
+const customizeMode = ref<{ builtin: string; title: string } | null>(null);
+
+/** Starting points for a change; each one only fills the field. */
+const CUSTOMIZE_CHIPS: readonly { label: string; prompt: string }[] = [
+  { label: "Colors", prompt: "Change the colors: " },
+  { label: "Size & layout", prompt: "Change the layout: " },
+  { label: "Font", prompt: "Use a different font: " },
+  { label: "Show more", prompt: "Also show " },
+  { label: "Show less", prompt: "Leave out " },
+];
+
+/** Whether Apply has something to save: the copy exists and nothing is running. */
+const canApplyCustomization = computed(
+  () => Boolean(customizeMode.value && session.value.packageId) && !busy.value,
+);
+
+function leaveCustomizeMode(): void {
+  customizeMode.value = null;
+}
+
+/** Apply: save the copy; `enablePackage` then puts it on the built-in's cards. */
+async function applyCustomization(): Promise<void> {
+  if (!canApplyCustomization.value) return;
+  await keep();
+}
+
+/**
+ * After a copy made in "Customize…" mode is enabled: show it instead of the
+ * built-in. Rust checks the copy's `basedOn`; a refusal is said, not thrown.
+ */
+async function useCopyIfCustomizing(id: string): Promise<void> {
+  const mode = customizeMode.value;
+  if (!mode || id !== session.value.packageId || !wizard.useCopyForBuiltin) return;
+  try {
+    await wizard.useCopyForBuiltin(mode.builtin, id);
+    note(`Your ${mode.title} cards now show this version. "Reset to original" on a card brings the original back.`, "success");
+  } catch (error) {
+    note(`Saved, but it could not replace the built-in ${mode.title} (${String(error)}). Turn it on in Settings -> Extensions.`);
+  }
+}
+
+/** Built-in and time of the last "Customize…" handled; the host sends focus twice. */
+let lastCustomize: { id: string; at: number } | null = null;
+
+/**
+ * A built-in's card asked for an editable copy of it: start a new project and
+ * build the copy right away. The request is sent as is (no stop in the
+ * composer); the person changes the copy in follow-up turns.
+ */
+async function startCustomizing(catalogId: string): Promise<void> {
+  const now = Date.now();
+  if (lastCustomize?.id === catalogId && now - lastCustomize.at < 2000) return;
+  lastCustomize = { id: catalogId, at: now };
+  const starter = await wizard.builtinStarter?.<{
+    prompt: string;
+    context: string;
+    title: string;
+    readyCopy?: { packageId: string; files: GeneratedFile[] };
+  }>(catalogId);
+  if (!starter) return;
+  if (starter.readyCopy) {
+    await openReadyCopy(catalogId, starter.title, starter.readyCopy, starter.context);
+    return;
+  }
+  await startProjectFromPalette();
+  customizeMode.value = { builtin: catalogId, title: starter.title };
+  pendingBuiltinContext.value = starter.context;
+  await nextTick();
+  chooseStarter(starter.prompt);
+  await nextTick();
+  if (canSend.value) {
+    await send();
+  }
+}
+
+/**
+ * "Customize…" for a built-in that ships a ready-made copy: no model call. The
+ * copy becomes a draft and opens in "Customize…" mode, so the preview shows
+ * it at once and the model is only asked for changes.
+ *
+ * A copy that already exists — installed, or a draft from an earlier try — is
+ * opened as it is, never overwritten with the shipped one.
+ */
+async function openReadyCopy(
+  catalogId: string,
+  title: string,
+  readyCopy: { packageId: string; files: GeneratedFile[] },
+  rules: string,
+): Promise<void> {
+  const id = readyCopy.packageId;
+  const exists = (await rescan()).some((row) => row.id === id);
+  if (!exists) {
+    try {
+      await wizard.draftWrite(id, readyCopy.files, null);
+    } catch {
+      // A draft is there already (an earlier "Customize…"): open that one.
+    }
+  }
+  await openWidget(id);
+  if (session.value.packageId !== id) return;
+  customizeMode.value = { builtin: catalogId, title };
+  pendingBuiltinContext.value = rules;
+  sidebarTucked.value = true;
+  middleTab.value = "chat";
+  void nextTick(() => composerEl.value?.focus());
+}
+
+/**
+ * A template from the start screen: its finished package becomes a draft
+ * under a free name and opens at once, without a model call. The person then
+ * says what should be different, or puts it straight on the desk.
+ */
+async function startFromTemplate(template: WizardTemplate): Promise<void> {
+  if (busy.value) return;
+  const { loadTemplateFiles } = await import("./wizardTemplateFiles");
+  const files = await loadTemplateFiles(template.id);
+  if (!files.length) return;
+  await loadMyWidgets();
+  await refreshDrafts();
+  const id = freePackageId(template.id, takenPackageIds());
+  try {
+    await wizard.draftWrite(id, id === template.id ? files : withPackageId(files, id), null);
+  } catch (error) {
+    note(describeDraftError(String(error)));
+    return;
+  }
+  await openWidget(id);
+  if (session.value.packageId !== id) return;
+  note(
+    `Your own ${template.title}. Say below what should be different, or press "Add to desk" to use it as it is.`,
+    "success",
+  );
+  middleTab.value = "chat";
+  void nextTick(() => composerEl.value?.focus());
+}
+
+/**
+ * "Update in Wizard" on a copy whose original has a newer version: open the
+ * copy and prefill a request to carry the original's changes over. The
+ * version the copy was made from is read from its own manifest on disk.
+ */
+async function startUpdatingCopy(packageId: string, catalogId: string): Promise<void> {
+  const now = Date.now();
+  const key = `${catalogId}:${packageId}`;
+  if (lastCustomize?.id === key && now - lastCustomize.at < 2000) return;
+  lastCustomize = { id: key, at: now };
+  const rows = await wizard.runtimeScan<{ id: string; basedOn?: { version: string } | null }[]>();
+  const fromVersion = rows.find((row) => row.id === packageId)?.basedOn?.version;
+  if (!fromVersion) return;
+  const starter = await wizard.builtinStarter?.<{ prompt: string; context: string; title: string }>(
+    catalogId,
+    fromVersion,
+  );
+  if (!starter) return;
+  if (session.value.packageId !== packageId) await openWidget(packageId);
+  customizeMode.value = { builtin: catalogId, title: starter.title };
+  sidebarTucked.value = true;
+  middleTab.value = "chat";
+  pendingBuiltinContext.value = starter.context;
+  await nextTick();
+  chooseStarter(starter.prompt);
+}
+
+/**
  * The host handing this card the caret.
  *
  * The one place a "New Widget" request can be redeemed, because it is the only
@@ -3208,7 +3382,16 @@ async function runTurn(mine: number, id: string, repairsLeft: number, repairFile
     return;
   }
 
-  for (const each of outcome.problems) note(each);
+  // Out of automatic repairs: the problems stay, with the same "Fix it" a
+  // crash gets, so trying once more is one click rather than a retyped message.
+  if (outcome.problems.length > 0) {
+    appendNote(session.value.bubbles, {
+      role: "system",
+      text: outcome.problems.join(" "),
+      repair: { problems: [...outcome.problems] },
+    });
+    scrollDown();
+  }
   if (mine === generation.value && outcome.written && outcome.problems.length === 0) {
     answer.suggestions = parsed.suggestions;
   }
@@ -3313,7 +3496,7 @@ async function enableFromBubble(bubble: WizardBubble) {
     const lines = consentLinesFor(current);
     if (JSON.stringify(lines) !== JSON.stringify(action.lines)) {
       action.lines = lines;
-      note(`What "${action.id}" asks for changed. Read it again, then enable.`);
+      note(`What "${action.id}" asks for changed. Read it again, then allow it.`);
       await save(session.value);
       return;
     }
@@ -3868,7 +4051,7 @@ function versionTitle(version: DraftVersion): string {
 /**
  * Put a saved widget on the desk.
  *
- * The same event `saveAndRun` fires, so there is one path that adds a widget
+ * The same event `addToDesk` fires, so there is one path that adds a widget
  * and not two that could drift. The host owns instances and layout; an event
  * keeps this extension out of its internals.
  */
@@ -4389,7 +4572,7 @@ async function keep(runAfterSave = false) {
       // to read it. Same text, same grant — only the walk is gone.
       session.value.bubbles.push({
         role: "system",
-        text: `Kept "${id}". Enabling it grants:`,
+        text: `Saved "${id}". Before it runs, allow it to:`,
         enable: { id, lines: consentLinesFor(row) },
       });
       scrollDown();
@@ -4488,9 +4671,36 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onSaveKeydown, true);
 });
 
-/** Save the package and immediately add/focus its enabled runtime widget. */
-function saveAndRun() {
-  return keep(true);
+/**
+ * Something to put on the desk: a change to save, or a saved widget that is
+ * simply not on the desk right now.
+ */
+const canAddToDesk = computed(
+  () =>
+    canSave.value ||
+    (!busy.value &&
+      !!session.value.packageId &&
+      myWidgets.value.some((widget) => widget.id === session.value.packageId)),
+);
+const addToDeskTip = `Save it and put it on your desk (${saveShortcutTip.includes("⌘") ? "⌘S" : "Ctrl+S"} only saves)`;
+
+/**
+ * "Add to desk": save when there is something to save, then open the widget
+ * on the desk. A built-in's copy goes onto that built-in's cards instead
+ * (`applyCustomization`), so it never adds a second card.
+ */
+async function addToDesk(): Promise<void> {
+  if (!canAddToDesk.value) return;
+  if (customizeMode.value) {
+    await applyCustomization();
+  } else if (canSave.value) {
+    await keep(true);
+  } else if (session.value.packageId) {
+    window.dispatchEvent(
+      new CustomEvent("kavibay:run-runtime-widget", { detail: { typeId: session.value.packageId } }),
+    );
+    note(`"${session.value.packageId}" is on the desk.`, "success");
+  }
 }
 
 /**
@@ -4914,7 +5124,52 @@ async function enablePackage(
         above the one thing somebody who just pressed "New Widget" came to do.
         It returns by itself the moment there is a package to describe.
       -->
-      <header v-if="!composing" class="wiz-head">
+      <!--
+        "Customize…" replaces the name and tabs: the copy is named for the
+        person, and code and API are what this mode exists to keep out of view.
+      -->
+      <div v-if="customizeMode" class="wiz-customize-bar">
+        <div class="wiz-customize-head">
+          <span class="wiz-customize-title">Customizing {{ customizeMode.title }}</span>
+          <!-- Same handoff as the conversation menu, in view: this mode is
+               where people asked to be able to switch to their own agent. -->
+          <button
+            type="button"
+            class="wiz-customize-full"
+            :disabled="!session.packageId || transcriptCopyState === 'copying'"
+            v-tip="'Copy a prompt for Claude Code, Codex or another agent. It connects over MCP if needed and edits this copy.'"
+            @click="copyConversation('mcp')"
+          >
+            {{ copyTarget === 'mcp' && transcriptCopyState === 'copied' ? 'Copied, paste in your agent'
+              : copyTarget === 'mcp' && transcriptCopyState === 'error' ? 'Copy failed'
+              : 'Edit with your AI agent' }}
+          </button>
+          <button type="button" class="wiz-customize-full" @click="leaveCustomizeMode">
+            Full Wizard
+          </button>
+          <button
+            type="button"
+            class="wiz-customize-apply"
+            :disabled="!canApplyCustomization"
+            v-tip="session.packageId ? 'Save it and show it on your cards' : 'The copy is still being made'"
+            @click="applyCustomization"
+          >
+            Add to desk
+          </button>
+        </div>
+        <div class="wiz-customize-chips">
+          <button
+            v-for="chip in CUSTOMIZE_CHIPS"
+            :key="chip.label"
+            type="button"
+            :disabled="busy"
+            @click="chooseStarter(chip.prompt)"
+          >
+            {{ chip.label }}
+          </button>
+        </div>
+      </div>
+      <header v-if="!composing && !customizeMode" class="wiz-head">
         <span
           v-if="widgetIconUrl"
           class="wiz-head-icon"
@@ -5385,19 +5640,10 @@ async function enablePackage(
         </div>
         <div v-else-if="!session.bubbles.length" class="wiz-starters">
           <p class="wiz-starters-title">What's missing from your desk?</p>
-          <p class="wiz-starters-hint">Describe it in a sentence, or steal one of these to start.</p>
-          <div class="wiz-starters-grid" role="group" aria-label="Widget ideas">
-            <button
-              v-for="starter in starterPrompts"
-              :key="starter.label"
-              type="button"
-              class="wiz-starter"
-              :disabled="busy"
-              @click="chooseStarter(starter.prompt)"
-            >
-              {{ starter.label }}
-            </button>
-          </div>
+          <p class="wiz-starters-hint">
+            Start from one of these and change it in your own words, or describe something new below.
+          </p>
+          <WizardTemplateGallery :disabled="busy" @choose="startFromTemplate" />
         </div>
         <!--
           One turn: the message, and underneath it the footnotes about it.
@@ -5596,12 +5842,10 @@ async function enablePackage(
                   bubble.enable.done
                     ? bubble.enable.preApproved
                       ? "Saved"
-                      : "Enabled"
+                      : "Allowed"
                     : bubble.enable.preApproved
                       ? "Save"
-                      : bubble.enable.needsSave
-                        ? "Save & enable"
-                        : "Enable"
+                      : "Allow"
                 }}
               </button>
             </div>
@@ -5619,9 +5863,21 @@ async function enablePackage(
             the space is reserved and only the ink fades in; nothing ever moves.
           -->
           <div
-            v-if="bubble.usage || (bubble.version && versionsById.has(bubble.version))"
+            v-if="bubble.at || bubble.usage || (bubble.version && versionsById.has(bubble.version))"
             class="wiz-meta"
           >
+            <!--
+              When it was said, and for an answer how long the model took.
+              Always shown (faint), unlike the hover-only footnotes after it.
+            -->
+            <span
+              v-if="bubble.at"
+              class="wiz-stamp"
+              :title="new Date(bubble.at).toLocaleString()"
+            >
+              {{ bubbleTime(bubble.at) }}<template v-if="bubble.durationMs !== undefined"> · {{ turnDuration(bubble.durationMs) }}</template>
+            </span>
+            <div class="wiz-meta-hover">
             <!--
               What this answer cost. Under the message rather than in a panel:
               the number belongs to the thing that produced it, and a running
@@ -5668,6 +5924,7 @@ async function enablePackage(
                 </IconBase>
                 <span>Back to this version</span>
               </button>
+            </div>
             </div>
           </div>
         </div>
@@ -6041,25 +6298,21 @@ async function enablePackage(
           </IconBase>
           Share
         </button>
-        <button
-          type="button"
-          :disabled="!canSave"
-          v-tip="'Save this widget and open it on the desk'"
-          @click="saveAndRun"
-        >
-          <IconBase :size="13"><path d="m8 5 11 7-11 7Z" /></IconBase>
-          Run on desk
-        </button>
+        <!--
+          One button where there were two (Save, Run on desk): what people
+          want from either is the widget on their desk, saved. Ctrl+S still
+          saves without opening it, for whoever saves as they go.
+        -->
         <button
           type="button"
           class="wiz-action--primary"
-          :disabled="!canSave"
-          v-tip="saveShortcutTip"
+          :disabled="!canAddToDesk"
+          v-tip="addToDeskTip"
           aria-keyshortcuts="Meta+S Control+S"
-          @click="() => keep()"
+          @click="addToDesk"
         >
           <IconBase :size="13"><path d="M20 6 9 17l-5-5" /></IconBase>
-          Save
+          Add to desk
         </button>
       </div>
       <p v-if="pickingElement" class="wiz-pick-hint" role="status">Click elements to add them to your message <kbd>Esc</kbd> to finish</p>
@@ -7269,7 +7522,7 @@ async function enablePackage(
 .wiz-starters {
   flex: 0 0 auto;
   width: 100%;
-  max-width: 420px;
+  max-width: 480px;
   padding: 4px;
 }
 
@@ -7286,41 +7539,6 @@ async function enablePackage(
   font-size: 12px;
   line-height: 1.5;
   color: rgba(var(--fg-rgb), 0.55);
-}
-
-.wiz-starters-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
-  gap: 8px;
-}
-
-.wiz-starter {
-  padding: 10px 12px;
-  border: 1px solid rgba(var(--fg-rgb), 0.1);
-  border-radius: 16px;
-  corner-shape: squircle;
-  background: rgba(var(--fg-rgb), 0.05);
-  color: rgba(var(--fg-rgb), 0.85);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 120ms, border-color 120ms;
-}
-
-.wiz-starter:hover:not(:disabled) {
-  background: rgba(var(--fg-rgb), 0.1);
-  border-color: rgba(var(--fg-rgb), 0.2);
-}
-
-.wiz-starter:focus-visible {
-  outline: 2px solid rgba(var(--fg-rgb), 0.6);
-  outline-offset: 2px;
-}
-
-.wiz-starter:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .wiz-working {

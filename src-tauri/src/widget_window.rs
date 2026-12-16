@@ -49,10 +49,18 @@ pub async fn widget_window_open(
         return Err(format!("not a widget type id: {type_id:?}"));
     }
     let label = format!("{LABEL_PREFIX}{type_id}");
+    // A card's quick edit runs in the Wizard without bringing it up: the
+    // window stays where it is, or is made hidden when it was not open.
+    let background = request
+        .get("background")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        if !background {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
         return app
             .emit_to(&label, "widget-window:request", request)
             .map_err(|error| error.to_string());
@@ -67,6 +75,7 @@ pub async fn widget_window_open(
         .min_inner_size(640.0, 420.0)
         .decorations(false)
         .center()
+        .visible(!background)
         .build()
         .map(|_| ())
         .map_err(|error| error.to_string())

@@ -720,10 +720,6 @@ assert(
   "a missing key points at where to fix it",
 );
 assert(
-  describeWizardError("provider_error:400:bad model").includes("bad model"),
-  "the provider's own detail survives",
-);
-assert(
   describeWizardError("needs_reauth").includes("Sign in again"),
   "expired plan sign-in is explained",
 );

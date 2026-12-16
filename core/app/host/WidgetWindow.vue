@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, provide, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { WIDGET_FOCUS_EVENT, type WidgetSurface } from "@sdk";
+import { QUICK_EDIT_REQUEST_EVENT, WIDGET_FOCUS_EVENT, type WidgetSurface } from "@sdk";
 import { getExtension } from "../extensions/registry";
 import { onWizardPackagesChanged } from "../extension-host/cockpit";
 import CommandHost from "../extension-host/ui/CommandHost.vue";
@@ -40,13 +40,30 @@ function initialRequest(): WidgetWindowRequest {
   return raw ? (JSON.parse(raw) as WidgetWindowRequest) : {};
 }
 
+/** Quick edits queue on their own, so one cannot drop a focus request or another edit. */
+const pendingQuickEdits: NonNullable<WidgetWindowRequest["quickEdit"]>[] = [];
+{
+  const first = initialRequest();
+  if (first.quickEdit) pendingQuickEdits.push(first.quickEdit);
+  else pending = first;
+}
+
 function onRequest(request: WidgetWindowRequest) {
-  pending = request;
+  if (request.quickEdit) {
+    pendingQuickEdits.push(request.quickEdit);
+  } else {
+    pending = request;
+  }
   flush();
 }
 
 function flush() {
-  if (!viewMounted || !pending) return;
+  if (!viewMounted) return;
+  // Handed to the Wizard's quick-edit listener; nothing is focused or shown.
+  for (const quickEdit of pendingQuickEdits.splice(0)) {
+    window.dispatchEvent(new CustomEvent(QUICK_EDIT_REQUEST_EVENT, { detail: quickEdit }));
+  }
+  if (!pending) return;
   const request = pending;
   pending = null;
   // An action runs here, where the widget's state is; it asks for focus itself.
