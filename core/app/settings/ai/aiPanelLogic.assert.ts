@@ -264,7 +264,7 @@ assert(
 {
   const openaiTab = AI_PROVIDER_TABS.find((tab) => tab.id === "openai")!;
   const rows = [
-    model({ id: "chatgpt/gpt-6-sol", provider: "chatgpt", credentialType: "openaiChatgpt" }),
+    model({ id: "chatgpt/gpt-6.2-sol", provider: "chatgpt", credentialType: "openaiChatgpt" }),
     model({ id: "chatgpt/gpt-6.1-terra", provider: "chatgpt", credentialType: "openaiChatgpt", authoringDefault: true }),
     model({ id: "chatgpt/gpt-6-luna", provider: "chatgpt", credentialType: "openaiChatgpt", enabled: false }),
     model({ id: "gpt-6-luna", provider: "openai", credentialType: "openaiApi", configured: false }),
@@ -272,11 +272,11 @@ assert(
   assert(connectedProvider(rows, openaiTab) === "chatgpt", "the plan is what connected");
   assert(connectedProvider([], openaiTab) === null, "nothing connected");
   assert(preferredQuickModel(rows, "chatgpt", "") === "chatgpt/gpt-6.1-terra", "the recommended model by default");
-  assert(preferredQuickModel(rows, "chatgpt", "chatgpt/gpt-6-sol") === "chatgpt/gpt-6-sol", "the user's own pick wins");
+  assert(preferredQuickModel(rows, "chatgpt", "chatgpt/gpt-6.2-sol") === "chatgpt/gpt-6.2-sol", "the user's own pick wins");
   assert(preferredQuickModel(rows, "chatgpt", "claude-opus-5") === "chatgpt/gpt-6.1-terra", "a pick of another provider does not");
   assert(preferredQuickModel(rows, "chatgpt", "chatgpt/gpt-6-luna") === "chatgpt/gpt-6.1-terra", "a switched-off pick does not");
   assert(
-    preferredQuickModel(rows.filter((row) => !row.authoringDefault), "chatgpt", "") === "chatgpt/gpt-6-sol",
+    preferredQuickModel(rows.filter((row) => !row.authoringDefault), "chatgpt", "") === "chatgpt/gpt-6.2-sol",
     "without a recommendation, the first usable",
   );
   assert(preferredQuickModel(rows, "openai", "") === null, "an unconnected provider has nothing to pick");

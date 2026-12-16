@@ -1257,8 +1257,8 @@ mod tests {
     #[test]
     fn chatgpt_wizard_body_is_a_stateless_responses_request() {
         let turns = normalize_turns(&[message("user", "A clock")], LlmProvider::Chatgpt).unwrap();
-        let body = responses_body("chatgpt/gpt-6-sol", "Rules.", turns);
-        assert_eq!(body["model"], "gpt-6-sol");
+        let body = responses_body("chatgpt/gpt-6.2-sol", "Rules.", turns);
+        assert_eq!(body["model"], "gpt-6.2-sol");
         assert_eq!(body["store"], false);
         assert_eq!(body["stream"], true);
         assert_eq!(body["instructions"], "Rules.");

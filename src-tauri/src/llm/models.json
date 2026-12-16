@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lastVerified": "2026-08-08",
+  "lastVerified": "2026-12-16",
   "models": [
     {
       "provider": "anthropic",
@@ -171,10 +171,10 @@
     {
       "provider": "openai",
       "vendor": "openai",
-      "model": "GPT-6 Astra",
-      "apiId": "gpt-6-astra",
+      "model": "GPT-6.3 Astra",
+      "apiId": "gpt-6.3-astra",
       "note": "Most capable model for complex end-to-end work",
-      "description": "OpenAI's most capable model for complex reasoning, coding, computer use, and research.",
+      "description": "OpenAI's flagship model for complex reasoning and coding.",
       "context": {
         "windowTokens": 1050000,
         "maxOutputTokens": 128000
@@ -182,9 +182,9 @@
       "pricing": {
         "currency": "USD",
         "unitTokens": 1000000,
-        "input": 10,
-        "cachedInput": 1,
-        "output": 50
+        "input": 8,
+        "cachedInput": 0.4,
+        "output": 40
       },
       "capabilities": [
         "text",
@@ -196,7 +196,7 @@
         "webSearch"
       ],
       "authoring": true,
-      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
       "effortLevels": [
         "low",
         "medium",
@@ -208,10 +208,10 @@
     {
       "provider": "openai",
       "vendor": "openai",
-      "model": "GPT-6 Sol",
-      "apiId": "gpt-6-sol",
+      "model": "GPT-6.2 Sol",
+      "apiId": "gpt-6.2-sol",
       "note": "Strong model for coding and agentic workflows",
-      "description": "Built to power complex coding and agentic workflows.",
+      "description": "Go-to model for everyday work, coding, and agents.",
       "context": {
         "windowTokens": 1050000,
         "maxOutputTokens": 128000
@@ -220,7 +220,7 @@
         "currency": "USD",
         "unitTokens": 1000000,
         "input": 2,
-        "cachedInput": 0.2,
+        "cachedInput": 0.1,
         "output": 10
       },
       "capabilities": [
@@ -233,7 +233,7 @@
         "webSearch"
       ],
       "authoring": true,
-      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
       "effortLevels": [
         "low",
         "medium",
@@ -351,10 +351,10 @@
     {
       "provider": "chatgpt",
       "vendor": "openai",
-      "model": "GPT-6 Astra (ChatGPT plan)",
-      "apiId": "chatgpt/gpt-6-astra",
+      "model": "GPT-6.3 Astra (ChatGPT plan)",
+      "apiId": "chatgpt/gpt-6.3-astra",
       "note": "Most capable model for complex end-to-end work",
-      "description": "OpenAI's most capable model for complex reasoning, coding, computer use, and research.",
+      "description": "OpenAI's flagship model for complex reasoning and coding.",
       "context": {
         "windowTokens": 1050000,
         "maxOutputTokens": 128000
@@ -376,7 +376,7 @@
         "webSearch"
       ],
       "authoring": true,
-      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
       "effortLevels": [
         "low",
         "medium",
@@ -388,10 +388,10 @@
     {
       "provider": "chatgpt",
       "vendor": "openai",
-      "model": "GPT-6 Sol (ChatGPT plan)",
-      "apiId": "chatgpt/gpt-6-sol",
+      "model": "GPT-6.2 Sol (ChatGPT plan)",
+      "apiId": "chatgpt/gpt-6.2-sol",
       "note": "Strong model for coding and agentic workflows",
-      "description": "Built to power complex coding and agentic workflows.",
+      "description": "Go-to model for everyday work, coding, and agents.",
       "context": {
         "windowTokens": 1050000,
         "maxOutputTokens": 128000
@@ -413,7 +413,7 @@
         "webSearch"
       ],
       "authoring": true,
-      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+      "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
       "effortLevels": [
         "low",
         "medium",

@@ -255,14 +255,17 @@ impl LlmProvider {
         }
     }
 
-    /// Models whose tool calls this endpoint can stream. Astra and 6.1 Sol
-    /// require Responses; Workers AI's stream is unverified (Linear KAV-18).
+    /// Models whose tool calls this endpoint can stream. Astra, 6.1 Sol and
+    /// 6.2 Sol require Responses (6.2 Sol also refuses `reasoning_effort: none`); Workers AI's stream is unverified (Linear KAV-18).
     pub fn supports_tools(self, model: &str) -> bool {
         match self {
             LlmProvider::Anthropic => true,
             // Whether a model calls tools is the catalog's `functionCalling`.
             LlmProvider::Deepseek | LlmProvider::Openrouter => true,
-            LlmProvider::Openai => !matches!(model, "gpt-6-astra" | "gpt-6.1-sol"),
+            LlmProvider::Openai => !matches!(
+                model,
+                "gpt-6-astra" | "gpt-6.3-astra" | "gpt-6.1-sol" | "gpt-6.2-sol"
+            ),
             LlmProvider::Cloudflare => false,
             LlmProvider::Chatgpt => true,
         }
@@ -1228,7 +1231,7 @@ mod tests {
                 .unwrap();
             assert!(body.get("reasoning_effort").is_none());
         }
-        for model in ["gpt-6-astra", "gpt-6.1-sol"] {
+        for model in ["gpt-6-astra", "gpt-6.3-astra", "gpt-6.1-sol", "gpt-6.2-sol"] {
             assert!(!LlmProvider::Openai.supports_tools(model));
             assert_eq!(
                 LlmProvider::Openai.body_with_tools(
@@ -1347,9 +1350,9 @@ mod tests {
 
     #[test]
     fn web_search_uses_responses_for_both_openai_credentials() {
-        for model in ["gpt-6-astra", "chatgpt/gpt-6-astra"] {
+        for model in ["gpt-6.3-astra", "chatgpt/gpt-6.3-astra"] {
             let body = web_search_body(model, &messages()).unwrap();
-            assert_eq!(body["model"], "gpt-6-astra");
+            assert_eq!(body["model"], "gpt-6.3-astra");
             assert_eq!(body["store"], false);
             assert_eq!(body["stream"], true);
             assert_eq!(body["tools"], json!([{ "type": "web_search" }]));
@@ -1361,9 +1364,9 @@ mod tests {
     #[test]
     fn chatgpt_body_is_a_stateless_responses_request() {
         let body = LlmProvider::Chatgpt
-            .body_with_tools("chatgpt/gpt-6-sol", &messages(), &[], ToolChoice::Auto)
+            .body_with_tools("chatgpt/gpt-6.2-sol", &messages(), &[], ToolChoice::Auto)
             .unwrap();
-        assert_eq!(body["model"], "gpt-6-sol");
+        assert_eq!(body["model"], "gpt-6.2-sol");
         assert_eq!(body["store"], false);
         assert_eq!(body["stream"], true);
         assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
@@ -1378,12 +1381,12 @@ mod tests {
     #[test]
     fn chatgpt_system_messages_become_instructions() {
         let body = LlmProvider::Chatgpt
-            .body_with_tools("chatgpt/gpt-6-sol", &messages(), &[], ToolChoice::Auto)
+            .body_with_tools("chatgpt/gpt-6.2-sol", &messages(), &[], ToolChoice::Auto)
             .unwrap();
         assert_eq!(body["instructions"], "Translate.");
         let only_user = &messages()[1..];
         let body = LlmProvider::Chatgpt
-            .body_with_tools("chatgpt/gpt-6-sol", only_user, &[], ToolChoice::Auto)
+            .body_with_tools("chatgpt/gpt-6.2-sol", only_user, &[], ToolChoice::Auto)
             .unwrap();
         assert!(body.get("instructions").is_none());
     }
@@ -1393,7 +1396,7 @@ mod tests {
         let tool = weather_tool();
         let body = LlmProvider::Chatgpt
             .body_with_tools(
-                "chatgpt/gpt-6-sol",
+                "chatgpt/gpt-6.2-sol",
                 &messages(),
                 std::slice::from_ref(&tool),
                 ToolChoice::None,
@@ -1436,7 +1439,7 @@ mod tests {
         ];
         let body = LlmProvider::Chatgpt
             .body_with_tools(
-                "chatgpt/gpt-6-sol",
+                "chatgpt/gpt-6.2-sol",
                 &round,
                 &[weather_tool()],
                 ToolChoice::Auto,
@@ -1461,7 +1464,7 @@ mod tests {
         }];
         assert_eq!(
             LlmProvider::Chatgpt
-                .body_with_tools("chatgpt/gpt-6-sol", &round, &[], ToolChoice::Auto)
+                .body_with_tools("chatgpt/gpt-6.2-sol", &round, &[], ToolChoice::Auto)
                 .unwrap_err(),
             "invalid_native_turn"
         );
@@ -1486,7 +1489,7 @@ mod tests {
             },
         ];
         let body = LlmProvider::Chatgpt
-            .body_with_tools("chatgpt/gpt-6-sol", &history, &[], ToolChoice::Auto)
+            .body_with_tools("chatgpt/gpt-6.2-sol", &history, &[], ToolChoice::Auto)
             .unwrap();
         assert_eq!(
             body["input"][0]["content"],
@@ -1504,15 +1507,15 @@ mod tests {
     #[test]
     fn chatgpt_endpoint_and_wire_model() {
         assert_eq!(
-            LlmProvider::Chatgpt.wire_model("chatgpt/gpt-6-sol"),
-            "gpt-6-sol"
+            LlmProvider::Chatgpt.wire_model("chatgpt/gpt-6.2-sol"),
+            "gpt-6.2-sol"
         );
         assert_eq!(
             LlmProvider::Openrouter.wire_model("openai/gpt-x"),
             "openai/gpt-x"
         );
         assert!(LlmProvider::Chatgpt.chat_completions().is_none());
-        assert!(LlmProvider::Chatgpt.supports_tools("chatgpt/gpt-6-sol"));
+        assert!(LlmProvider::Chatgpt.supports_tools("chatgpt/gpt-6.2-sol"));
         assert!(LlmProvider::Chatgpt.extra_headers().is_empty());
     }
 
