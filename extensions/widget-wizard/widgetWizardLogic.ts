@@ -2737,6 +2737,37 @@ export function appendNote(bubbles: WizardBubble[], bubble: WizardBubble): void 
   else bubbles.push(bubble);
 }
 
+/**
+ * A bubble's time: `14:32` today, `15.12. 14:32` (locale order) on an earlier
+ * day, so a conversation picked up again tomorrow does not read as one sitting.
+ */
+export function bubbleTime(at: number, now: number = Date.now(), locale?: string): string {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  if (when.toDateString() === new Date(now).toDateString()) return time;
+  return `${when.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" })} ${time}`;
+}
+
+/** How long a model worked: `8.3s`, `1m 4s` — the same shape as the Working timer. */
+export function turnDuration(ms: number): string {
+  const s = Math.max(0, ms) / 1000;
+  if (s < 60) return `${(Math.floor(s * 10) / 10).toFixed(1)}s`;
+  return `${Math.floor(s / 60)}m ${Math.floor(s % 60)}s`;
+}
+
+/**
+ * Give freshly added bubbles their time.
+ *
+ * Stamped in one place rather than at every push: the transcript is written from
+ * a dozen places and a forgotten one would simply have no time. Only bubbles
+ * from `from` on are touched, so an old transcript is never back-dated to now.
+ */
+export function stampNewBubbles(bubbles: WizardBubble[], from: number, now: number = Date.now()): void {
+  for (let i = Math.max(0, from); i < bubbles.length; i++) {
+    if (bubbles[i].at === undefined) bubbles[i].at = now;
+  }
+}
+
 export interface WizardBubble {
   role: "user" | "assistant" | "system";
   text: string;
@@ -2788,6 +2819,10 @@ export interface WizardBubble {
    * bubble offers it directly instead of describing a route to it.
    */
   run?: { id: string; done?: boolean };
+  /** When the bubble was added (epoch ms). Absent on transcripts from before this existed. */
+  at?: number;
+  /** How long the model worked on this answer (ms), from request to reply. */
+  durationMs?: number;
   /** What this answer cost, shown in its model logo's tooltip. */
   usage?: WizardUsage;
   /**

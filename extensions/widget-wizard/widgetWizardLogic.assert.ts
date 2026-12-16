@@ -2,6 +2,10 @@
  * Run: npx tsx extensions/widget-wizard/widgetWizardLogic.assert.ts
  */
 import {
+  bubbleTime,
+  lowerEffortLevel,
+  turnDuration,
+  stampNewBubbles,
   wizardMcpContinuationPrompt,
   attachmentProblem,
   autoApprovedGrant,
@@ -3182,4 +3186,29 @@ assert(!turnForPackage("make it grey", "habits", { scope: "rich" }).includes("Sc
   assert(withCardFlags(next, { padding: false }) === next, "same value: files returned untouched");
 }
 
+{
+  assertEq(turnDuration(8349), "8.3s", "seconds with tenths");
+  assertEq(turnDuration(64_900), "1m 4s", "minutes and seconds");
+  const today = new Date(2026, 11, 16, 21, 43).getTime();
+  assert(!bubbleTime(today, today, "de-DE").includes("."), "today: time only");
+  assertEq(bubbleTime(new Date(2026, 11, 15, 9, 5).getTime(), today, "de-DE"), "15.12. 09:05", "earlier day: with date");
+  const bubbles: { role: "user"; text: string; at?: number }[] = [
+    { role: "user", text: "old" },
+    { role: "user", text: "new" },
+  ];
+  stampNewBubbles(bubbles, 1, 42);
+  assertEq(bubbles.map((b) => b.at), [undefined, 42], "only new bubbles are stamped");
+}
+
 console.log("widgetWizardLogic.assert.ts: ok");
+
+// --- lowerEffortLevel: "Think less and try again" ---------------------------------
+{
+  const levels = ["low", "medium", "high", "xhigh", "max"];
+  if (lowerEffortLevel(levels, "high") !== "medium") throw new Error("one step down from a chosen level");
+  if (lowerEffortLevel(levels, "low") !== undefined) throw new Error("nothing below the lowest");
+  if (lowerEffortLevel(levels, undefined) !== "low") throw new Error("model default goes to the lowest level");
+  if (lowerEffortLevel(["none", "low", "high"], undefined) !== "low") throw new Error("prefer a level that still reasons");
+  if (lowerEffortLevel(["none", "low"], "low") !== "none") throw new Error("none is a step too");
+  if (lowerEffortLevel(undefined, "high") !== undefined) throw new Error("no levels, no step");
+}

@@ -192,6 +192,9 @@ import {
   wizardHasAnyKey,
   type MentionSegment,
   type CardUiFlags,
+  bubbleTime,
+  turnDuration,
+  stampNewBubbles,
 } from "./widgetWizardLogic";
 
 interface DraftSummary {
@@ -1049,6 +1052,21 @@ const busyElapsed = computed(() => {
   const s = busySeconds.value;
   return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${(s % 60).toFixed(1)}s`;
 });
+/**
+ * Every bubble added to the open conversation gets its time here. A switch to
+ * another conversation stamps nothing, so restored transcripts keep no time
+ * rather than all claiming "now"; a note that replaces the one above it (same
+ * length, new last bubble) is stamped like a new one.
+ */
+watch(
+  () => [session.value.id, session.value.bubbles.length, session.value.bubbles[session.value.bubbles.length - 1]] as const,
+  ([id, length, last], [oldId, oldLength, oldLast]) => {
+    if (id !== oldId) return;
+    if (length > oldLength) stampNewBubbles(session.value.bubbles, oldLength);
+    else if (length === oldLength && last !== oldLast) stampNewBubbles(session.value.bubbles, length - 1);
+  },
+  { flush: "sync" },
+);
 const sharing = ref(false);
 const shareFeedback = ref("");
 watch(() => session.value.id, () => {
@@ -3046,6 +3064,8 @@ async function autoSaveContractPreview(): Promise<void> {
  * button: it costs them a second of a wait they were in anyway.
  */
 async function runTurn(mine: number, id: string, repairsLeft: number, repairFiles?: GeneratedFile[]): Promise<void> {
+  // How long the model worked on this answer, shown beside its time.
+  const requestedAt = Date.now();
   const reply = await wizard.complete<{ text: string; model?: string; usage?: unknown }>({
     model: session.value.model,
     messages: session.value.turns,
@@ -3096,6 +3116,8 @@ async function runTurn(mine: number, id: string, repairsLeft: number, repairFile
     model: ranOn?.label ?? reply.model,
     modelCredentialType: ranOn?.credentialType,
     cost,
+    at: Date.now(),
+    durationMs: Date.now() - requestedAt,
   };
   session.value.bubbles.push(answer);
 
@@ -8650,23 +8672,53 @@ button:disabled {
   align-items: center;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* The time stays visible; cost and checkpoint appear on hover. */
+.wiz-meta-hover {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms ease;
 }
 
-.wiz-turn:hover .wiz-meta,
-.wiz-meta:focus-within {
+.wiz-turn:hover .wiz-meta-hover,
+.wiz-meta:focus-within .wiz-meta-hover {
   opacity: 1;
   pointer-events: auto;
 }
 
 /* Touch and pen have no hover, so the footnotes would never be reachable. */
 @media (hover: none) {
-  .wiz-meta {
+  .wiz-meta-hover {
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+.wiz-stamp {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Notes are status lines; their time only shows on hover, like before. */
+.wiz-turn.note .wiz-stamp {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.wiz-turn.note:hover .wiz-stamp {
+  opacity: 0.45;
+}
+
+/* A user turn reads right to left: time at the outer edge. */
+.wiz-turn.user .wiz-meta {
+  flex-direction: row-reverse;
 }
 
 .wiz-usage-mark,
