@@ -4082,10 +4082,15 @@ export function fileTreeRows(paths: readonly string[]): FileTreeRow[] {
 }
 
 /** A handoff identifies the package, rather than relying on its display name. */
-export function wizardMcpContinuationPrompt(packageId: string): string {
+export function wizardMcpContinuationPrompt(packageId: string, setup?: string): string {
+  // With `setup`, one paste works whether or not the agent is connected yet:
+  // it connects first instead of failing on missing tools.
+  const connect = setup
+    ? `If you do not have the Kavibay MCP tools yet, set up the connection first. If you must be restarted before you can use them, say so and stop there; I will paste this prompt again afterwards.\n\n${setup}\n\n`
+    : "";
   return `Use Kavibay MCP to update widget ${JSON.stringify(packageId)}.
 Read the Kavibay authoring guide and the widget's latest draft first. If no draft exists, read the saved widget and check it out into a draft.
 Continue from the existing files, preserve unrelated behavior, and pass the latest revision as expectedRevision when editing. Validate the draft after your changes, then ask me to review and Save it in Kavibay's Widget Wizard.
 
-Changes I want: `;
+${connect}Changes I want: `;
 }

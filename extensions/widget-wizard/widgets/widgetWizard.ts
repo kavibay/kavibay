@@ -6,7 +6,8 @@ export interface WidgetWizardModel {
   wizard: WizardCapability;
   conversations: ReturnType<typeof useWizardConversations>;
   copyTranscript(): Promise<void>;
-  copyMcpPrompt(): Promise<void>;
+  /** `setup`: connection steps, so the handoff also works in an agent not yet connected. */
+  copyMcpPrompt(setup?: string): Promise<void>;
   /**
    * The instance's own store, for chrome the person arranges.
    *
@@ -101,11 +102,11 @@ export const widgetWizardWidget = defineWidget<Record<string, never>>({
           const text = formatWizardTranscript(conversations.active.value.bubbles);
           if (text) await ctx.clipboard.writeText(text);
         },
-        async copyMcpPrompt() {
+        async copyMcpPrompt(setup?: string) {
           if (!ctx.clipboard) throw new Error("Clipboard capability unavailable");
           const id = conversations.active.value.packageId;
           if (!id) throw new Error("No widget selected");
-          await ctx.clipboard.writeText(wizardMcpContinuationPrompt(id));
+          await ctx.clipboard.writeText(wizardMcpContinuationPrompt(id, setup));
         },
         data: ctx.data,
         shared: ctx.sharedData,

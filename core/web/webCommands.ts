@@ -225,6 +225,8 @@ export const NOT_ON_WEB = new Set<string>([
   "mcp_server_set_port",
   "mcp_server_set_token",
   "mcp_server_retry",
+  "mcp_clients_detect",
+  "mcp_client_connect",
   // Installed (runtime) widget packages and their drafts.
   "runtime_extensions_root",
   "runtime_extensions_export_package",

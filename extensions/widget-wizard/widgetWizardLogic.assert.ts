@@ -127,6 +127,11 @@ if (!mcpPrompt.startsWith('Use Kavibay MCP to update widget "notion-datenbank-2"
   || !mcpPrompt.includes("review and Save") || !mcpPrompt.endsWith("Changes I want: ")) {
   throw new Error("MCP handoff must target the exact widget, continue its draft and leave Save to the user");
 }
+const mcpPromptWithSetup = wizardMcpContinuationPrompt("clock-custom", "SETUP-STEPS");
+if (!mcpPromptWithSetup.includes("do not have the Kavibay MCP tools yet") || !mcpPromptWithSetup.includes("SETUP-STEPS")
+  || !mcpPromptWithSetup.endsWith("Changes I want: ") || mcpPrompt.includes("do not have the Kavibay MCP tools")) {
+  throw new Error("MCP handoff carries connection setup only when given, and still ends with the ask");
+}
 import type { WizardBubble } from "./widgetWizardLogic";
 
 function assert(cond: unknown, msg: string): asserts cond {

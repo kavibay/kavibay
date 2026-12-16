@@ -3690,6 +3690,22 @@ function resetTranscriptCopy() {
 watch(() => session.value.id, resetTranscriptCopy);
 onUnmounted(() => clearTimeout(transcriptCopyTimer));
 
+/**
+ * Connection steps for the MCP handoff, from the running server when it
+ * answers, so one paste also sets up an agent that is not connected yet.
+ */
+async function mcpSetupForHandoff(): Promise<string> {
+  try {
+    if ("__TAURI_INTERNALS__" in window) {
+      const status = await getMcpServerStatus();
+      return buildMcpSetupPrompt(status.url ?? buildMcpUrl(MCP_DEFAULT_PORT), status.tokenRequired === true);
+    }
+  } catch {
+    // The default address is still the likeliest one.
+  }
+  return buildMcpSetupPrompt(buildMcpUrl(MCP_DEFAULT_PORT));
+}
+
 /** Copy the transcript or MCP handoff and acknowledge only a successful write. */
 async function copyConversation(target: "transcript" | "mcp") {
   if (transcriptCopyState.value === "copying") return;
@@ -3698,7 +3714,7 @@ async function copyConversation(target: "transcript" | "mcp") {
   copyTarget.value = target;
   transcriptCopyState.value = "copying";
   try {
-    if (target === "mcp") await props.model.copyMcpPrompt();
+    if (target === "mcp") await props.model.copyMcpPrompt(await mcpSetupForHandoff());
     else await props.model.copyTranscript();
     if (session.value !== conversation) return;
     transcriptCopyState.value = "copied";

@@ -919,6 +919,8 @@ pub fn run() {
             mcp::server::mcp_server_set_port,
             mcp::server::mcp_server_set_token,
             mcp::server::mcp_server_retry,
+            mcp::clients::mcp_clients_detect,
+            mcp::clients::mcp_client_connect,
             preview_capture::cancel_preview_clip,
             preview_capture::capture_preview_image,
             preview_capture::copy_preview_clip,
