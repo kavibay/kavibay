@@ -9,6 +9,7 @@ mod commands;
 mod credentials;
 #[cfg(any(windows, target_os = "macos", test))]
 mod ctrl_double_tap;
+mod dev_presence;
 mod extension_providers;
 mod extensions;
 mod file_search;
@@ -184,6 +185,13 @@ fn make_interactive(window: &tauri::WebviewWindow) {
 /// tap, on Shift+Ctrl+Space, and on a second launch with `--toggle`, where no key
 /// was pressed at all.
 fn toggle_cockpit(app: &tauri::AppHandle, force_cursor: bool, trigger: CockpitTrigger) {
+    {
+        let mut gate = HOST_GATE.lock().unwrap_or_else(|e| e.into_inner());
+        if !gate.ready {
+            gate.pending = Some((force_cursor, trigger));
+            return;
+        }
+    }
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -255,6 +263,57 @@ fn toggle_cockpit(app: &tauri::AppHandle, force_cursor: bool, trigger: CockpitTr
     }
 }
 
+/// Whether the host listens for `palette:hotkey` yet, and the toggle that came
+/// before it did.
+///
+/// The hotkeys are registered seconds before the host subscribes — in a dev
+/// build Vite serves the app unbundled, and the listener sits at the end of
+/// `WidgetHost`'s start-up. An event emitted in between is simply dropped, so a
+/// double tap showed an empty transparent window instead of the cockpit. An early
+/// toggle is parked here instead and replayed when the host reports in. Only the
+/// last one is kept: two early toggles are one intent, not open-then-close.
+struct HostGate {
+    ready: bool,
+    pending: Option<(bool, CockpitTrigger)>,
+    /// "registered" lines held back until the hotkeys actually answer, so the
+    /// terminal never claims a shortcut works while a press would be parked.
+    held_logs: Vec<String>,
+}
+
+static HOST_GATE: Mutex<HostGate> = Mutex::new(HostGate {
+    ready: false,
+    pending: None,
+    held_logs: Vec::new(),
+});
+
+/// Print a `[shortcut] … registered` line — at once if the host listens,
+/// otherwise when it reports ready. Failures go straight to stderr instead.
+pub(crate) fn shortcut_log(line: String) {
+    let mut gate = HOST_GATE.lock().unwrap_or_else(|e| e.into_inner());
+    if gate.ready {
+        println!("[shortcut] {line}");
+    } else {
+        gate.held_logs.push(line);
+    }
+}
+
+/// The host's `palette:hotkey` listener is in place; replay a parked toggle.
+#[tauri::command]
+fn cockpit_host_ready(app: tauri::AppHandle) {
+    let pending = {
+        let mut gate = HOST_GATE.lock().unwrap_or_else(|e| e.into_inner());
+        gate.ready = true;
+        for line in gate.held_logs.drain(..) {
+            println!("[shortcut] {line}");
+        }
+        gate.pending.take()
+    };
+    if let Some((force_cursor, trigger)) = pending {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || toggle_cockpit(&handle, force_cursor, trigger));
+    }
+}
+
 /// Mark a stage of a measured opening; nothing when not measuring.
 fn mark(timing: &mut Option<open_timing::OpenTrace>, stage: &str) {
     if let Some(trace) = timing {
@@ -283,6 +342,11 @@ fn peek_cockpit(app: &tauri::AppHandle, active: bool) {
         return;
     };
 
+    // Before the host listens, a peek would show an empty window; a hold is not
+    // worth replaying after the key is long released.
+    if !HOST_GATE.lock().unwrap_or_else(|e| e.into_inner()).ready {
+        return;
+    }
     let mut revealed = false;
     let target = open_monitor_target(&window);
     if active {
@@ -316,7 +380,7 @@ fn peek_cockpit(app: &tauri::AppHandle, active: bool) {
 fn register_optional_shortcut(app: &tauri::AppHandle, accelerator: &str) -> bool {
     match app.global_shortcut().register(accelerator) {
         Ok(()) => {
-            println!("[shortcut] {accelerator} registered");
+            shortcut_log(format!("{accelerator} registered"));
             true
         }
         Err(error) => {
@@ -339,6 +403,11 @@ pub fn argv_asks_for_toggle(argv: &[String]) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, before any window or hook exists: an installed Kavibay running
+    // beside this dev build checks for this on every Ctrl double tap and leaves
+    // the tap to us. See `dev_presence`.
+    dev_presence::announce();
+
     // Register `kavibay-ext` before plugins/setup/build so webviews can resolve it.
     let builder = runtime_extensions::register_kavibay_ext_protocol(tauri::Builder::default());
     let builder = runtime_extensions::register_kavibay_img_protocol(builder);
@@ -353,7 +422,14 @@ pub fn run() {
     // *real* data and exit before ever reading its own — which looks exactly like
     // the override being ignored. A dev instance is allowed to sit beside the
     // normal one; it just loses the global shortcut, which the running app holds.
-    let builder = if paths::has_data_dir_override() {
+    //
+    // Also skipped in a dev build, on the same profile: `tauri dev` is run
+    // beside the installed Kavibay on purpose, and handing its launch to the
+    // installed copy would end the dev process before it opened a window. The
+    // two then share `~/.kavibay` — a deliberate choice, with the risk that
+    // AGENTS.md describes for two instances on one profile. The Ctrl double tap
+    // goes to the dev build while it runs (`dev_presence`).
+    let builder = if paths::has_data_dir_override() || cfg!(debug_assertions) {
         builder
     } else {
         builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -535,6 +611,10 @@ pub fn run() {
             // background and the state has to follow.
             quick_action::register_shortcut(app.handle());
             app.manage(quick_action::QuickActionShortcutCapture::default());
+            // After every shortcut above: with a dev build and the installed copy
+            // running side by side, the dev build gets the combinations while it
+            // runs. See `dev_presence`.
+            dev_presence::share_shortcuts_with_dev_build(app.handle().clone());
 
             // Shared click-through state: written by commands and read by the polling thread.
             // `manage` makes it available to commands as managed state.
@@ -726,6 +806,7 @@ pub fn run() {
             updater::updater_check,
             updater::updater_install,
             cockpit_reveal_gesture,
+            cockpit_host_ready,
             appearance_prefs::onboarding_preferences_load,
             appearance_prefs::onboarding_preferences_save,
             autostart::autostart_supported,

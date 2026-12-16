@@ -11,6 +11,7 @@ import {
   toRaw,
   watch,
 } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
@@ -2457,6 +2458,8 @@ onMounted(async () => {
       onPeekHotkey(event.payload?.active === true, event.payload?.revealed === true);
     },
   );
+  // Rust parks hotkeys until now: emitted earlier, they would reach no listener.
+  void invoke("cockpit_host_ready").catch(console.error);
   // Native gap click ("Hide on outside click"). The same click already went to the app
   // below — this only tears down the cockpit session.
   unlistenOutsideClick = await listen("cockpit:outside-click", () => {

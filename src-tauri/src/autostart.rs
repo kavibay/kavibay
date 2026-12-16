@@ -331,7 +331,28 @@ pub fn autostart_enabled(app: AppHandle) -> Result<bool, String> {
 /// Create or remove the autostart entry. Writing is idempotent.
 #[tauri::command]
 pub fn autostart_set(app: AppHandle, enabled: bool) -> Result<(), String> {
+    refuse_dev_build(cfg!(debug_assertions))?;
     platform::set(&app, &executable()?, enabled)
+}
+
+/// Why a dev build may not touch the autostart entry, or `Ok` for a release build.
+///
+/// There is one entry per user, not one per build. A `target\debug` build that
+/// switches it on — and the setup card does so unasked on its machine page —
+/// replaces the installed Kavibay's entry with its own path. On Windows that
+/// boots a console-subsystem binary at every logon, so a terminal window opens
+/// next to the tray icon, without the dev server behind it. Switching it off
+/// from a dev build would delete the installed app's entry just as silently.
+/// So a dev build may read the state but not change it, in either direction.
+/// The macOS check on `bundled` predates this one and stays as a second guard.
+fn refuse_dev_build(debug_build: bool) -> Result<(), String> {
+    if debug_build {
+        return Err(
+            "a dev build cannot change the startup entry; switch it in the installed Kavibay"
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// Whether this platform has an autostart mechanism at all.
@@ -388,6 +409,12 @@ mod tests {
             exec_from_desktop_entry(&text),
             Some("/home/a b/.local/bin/kavibay")
         );
+    }
+
+    #[test]
+    fn a_dev_build_may_not_change_the_entry() {
+        assert!(refuse_dev_build(true).is_err());
+        assert!(refuse_dev_build(false).is_ok());
     }
 
     #[test]
