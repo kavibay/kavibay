@@ -104,8 +104,11 @@ const editor = useEditor({
       return true;
     },
   },
+  // Only mark the note dirty here: serializing the whole note and replacing the
+  // model state on every keystroke made typing lag. The model reads the Markdown
+  // when its debounced save runs, and on flush (unmount) before destroy.
   onUpdate: ({ editor: ed }) => {
-    props.model.setMarkdown(ed.getMarkdown());
+    props.model.markDirty(() => ed.getMarkdown());
   },
 });
 

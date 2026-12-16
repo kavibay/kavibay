@@ -118,7 +118,10 @@ fn exclusive() -> MutexGuard<'static, ()> {
 }
 
 /// Read the durable snapshot, or `None` when there is nothing usable to restore.
-#[tauri::command]
+// Async so Tauri runs it on its thread pool, not the main thread: the main
+// thread also feeds keyboard input to the WebView, and a save there (sealing +
+// atomic write, slow in debug builds) froze typing for ~0.5 s after each save.
+#[tauri::command(async)]
 pub fn web_storage_load(app: AppHandle) -> Result<Option<String>, String> {
     let files = Files::in_dir(&data_dir(&app)?);
     let _exclusive = exclusive();
@@ -126,7 +129,8 @@ pub fn web_storage_load(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 /// Replace the durable snapshot.
-#[tauri::command]
+// Async for the same reason as `web_storage_load`.
+#[tauri::command(async)]
 pub fn web_storage_save(app: AppHandle, value: String) -> Result<(), String> {
     let parsed: Value =
         serde_json::from_str(&value).map_err(|error| format!("invalid web storage: {error}"))?;

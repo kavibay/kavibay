@@ -639,6 +639,18 @@ let gestureBefore: LayoutGeometrySnapshot | null = null;
 let lastCloseUndoAt = 0;
 let lastGeometryUndoAt = 0;
 
+/**
+ * Surface being dragged or resized right now: an instance id, "palette", or
+ * "all" for a Ctrl group move. Its glass blur is switched off for the gesture,
+ * because WebView2 re-renders a moving backdrop-filter on every frame.
+ */
+const gestureTarget = ref<string | null>(null);
+
+/** Is this surface part of the running move/resize gesture? */
+function inGesture(id: string): boolean {
+  return gestureTarget.value === id || gestureTarget.value === "all";
+}
+
 /** Remember layout geometry at the start of a move/resize gesture. */
 function beginLayoutGesture(): void {
   if (!gestureBefore) gestureBefore = captureLiveGeometry();
@@ -976,6 +988,7 @@ function onPointerDown(event: PointerEvent, target: DragTarget) {
   };
 
   beginLayoutGesture();
+  gestureTarget.value = moveGroup ? "all" : "palette";
   captureEl.setPointerCapture(event.pointerId);
   setClickThroughPaused(true);
   event.preventDefault();
@@ -1008,6 +1021,7 @@ function onWidgetMovePointerDown(event: PointerEvent, instanceId: string) {
     startOffset: { ...(instances.find((i) => i.instanceId === instanceId)?.offset ?? { x: 0, y: 0 }) },
   };
   beginLayoutGesture();
+  gestureTarget.value = moveGroup ? "all" : instanceId;
   anchor.setPointerCapture(event.pointerId);
   setClickThroughPaused(true);
   event.preventDefault();
@@ -1032,8 +1046,37 @@ function pointerOverPalette(event: PointerEvent): boolean {
   );
 }
 
-/** Move the active drag target while keeping a resolution-scaled edge inset. */
+let pendingMove: PointerEvent | null = null;
+let moveFrame = 0;
+
+/**
+ * Coalesce drag moves to one per frame. The handler reads several palette rects
+ * (drop targets) right after writing the card position; doing that per event
+ * forced a layout each time. In a frame callback the layout is still clean.
+ */
 function onPointerMove(event: PointerEvent) {
+  if (!drag) return;
+  pendingMove = event;
+  if (moveFrame) return;
+  moveFrame = requestAnimationFrame(() => {
+    moveFrame = 0;
+    const next = pendingMove;
+    pendingMove = null;
+    if (next) applyPointerMove(next);
+  });
+}
+
+/** Apply a pending move now (drag end must not lose the last position). */
+function flushPointerMove() {
+  if (moveFrame) cancelAnimationFrame(moveFrame);
+  moveFrame = 0;
+  const next = pendingMove;
+  pendingMove = null;
+  if (next) applyPointerMove(next);
+}
+
+/** Move the active drag target while keeping a resolution-scaled edge inset. */
+function applyPointerMove(event: PointerEvent) {
   if (!drag) return;
 
   const { width, height } = drag;
@@ -1122,6 +1165,8 @@ function onPointerMove(event: PointerEvent) {
  */
 function onPointerUp(event: PointerEvent) {
   if (!drag) return;
+  flushPointerMove();
+  gestureTarget.value = null;
   const movedWidgetId =
     drag.target.kind === "widget" ? drag.target.instanceId : null;
   const { captureEl } = drag;
@@ -2707,6 +2752,7 @@ function onResizeInstance(
   if (!instance) return;
   if (resizeStartInstanceId !== instanceId || !resizeStartOffset) {
     beginLayoutGesture();
+    gestureTarget.value = instanceId;
     resizeStartOffset = { ...instance.offset };
     resizeStartInstanceId = instanceId;
   }
@@ -2769,7 +2815,8 @@ function onResizeInstance(
   }
   instance.offset = nextOffset;
   ensureInstanceOnScreen(instance);
-  persist();
+  // Persisted once in onResizeInstanceEnd: serializing the whole layout into
+  // localStorage on every pointermove made resizing stutter.
 }
 
 /** After a widget resize gesture, refresh click-through regions. */
@@ -2777,7 +2824,9 @@ function onResizeInstanceEnd() {
   const resizedId = resizeStartInstanceId;
   resizeStartOffset = null;
   resizeStartInstanceId = null;
+  gestureTarget.value = null;
   endLayoutGesture();
+  persist();
   void nextTick(recoverLayoutIntoViewport);
   scheduleRegionSync();
   if (resizedId) {
@@ -2814,6 +2863,7 @@ function onResizePalette(payload: {
 }) {
   if (!paletteResizeStart) {
     beginLayoutGesture();
+    gestureTarget.value = "palette";
     paletteResizeStart = { x: palettePos.x, y: palettePos.y };
   }
 
@@ -2852,14 +2902,16 @@ function onResizePalette(payload: {
       };
     }
   }
-  persist();
+  // Persisted once in onResizePaletteEnd, not per pointermove.
   scheduleRegionSync();
 }
 
 /** Clear palette resize gesture baseline. */
 function onResizePaletteEnd() {
   paletteResizeStart = null;
+  gestureTarget.value = null;
   endLayoutGesture();
+  persist();
   void nextTick(recoverLayoutIntoViewport);
   scheduleRegionSync();
 }
@@ -3439,7 +3491,7 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
       v-show="!settingsOpen && paletteVisible"
       ref="paletteAnchorEl"
       class="palette-anchor"
-      :class="{ 'palette-anchor--front': paletteFront }"
+      :class="{ 'palette-anchor--front': paletteFront, 'surface-gesture': inGesture('palette') }"
       :style="paletteStyle()"
       @pointerdown.capture="raisePalette"
       @pointermove="onPointerMove"
@@ -3459,6 +3511,7 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
       :class="{
         'widget-anchor--focused': focusedInstanceId === instance.instanceId,
         'widget-anchor--front': frontInstanceId === instance.instanceId,
+        'surface-gesture': inGesture(instance.instanceId),
       }"
       :style="widgetStyle(instance)"
       v-show="!settingsOpen && visibleMountedInstances.some((visible) => visible.instanceId === instance.instanceId)"
@@ -3623,5 +3676,24 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
 
 .widget-anchor:active {
   cursor: default;
+}
+
+/*
+ * Glass blur off while a surface is dragged or resized: WebView2 recomputes a
+ * moving backdrop-filter every frame. Cards set the blur inline per widget
+ * appearance, hence the property itself rather than the variable.
+ */
+.surface-gesture :deep(*) {
+  backdrop-filter: none !important;
+}
+
+/*
+ * Own GPU layer for the gesture only: the position changes every frame, and
+ * without a layer Chromium repaints the whole card each time, which costs more
+ * the larger the card is. Kept off at rest so idle cards do not hold layers.
+ */
+.widget-anchor.surface-gesture,
+.palette-anchor.surface-gesture {
+  will-change: transform;
 }
 </style>
