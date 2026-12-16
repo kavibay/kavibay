@@ -31,8 +31,16 @@ use super::limits::{clamp_daily_budget, DEFAULT_DAILY_BUDGET};
 /// `network.client` (raw fetch) stays reserved and unimplemented — see the
 /// design, section 3. `background.pop` keeps a widget running while the
 /// cockpit is hidden and lets it raise the window; the frontend enforces it,
-/// because showing the window is a frontend call either way.
-const GRANTABLE: &[&str] = &["storage.instance", "network.declared", "background.pop"];
+/// because showing the window is a frontend call either way. The same holds for
+/// `clipboard.write` and `open.external`: the frame cannot reach either, the
+/// host writes the clipboard or opens the https link on its behalf.
+const GRANTABLE: &[&str] = &[
+    "storage.instance",
+    "network.declared",
+    "background.pop",
+    "clipboard.write",
+    "open.external",
+];
 
 /// What a contract package was allowed to read, and which actions it may call.
 ///
@@ -1206,6 +1214,8 @@ mod tests {
         assert!(is_grantable("storage.instance"));
         assert!(is_grantable("network.declared"));
         assert!(is_grantable("background.pop"));
+        assert!(is_grantable("clipboard.write"));
+        assert!(is_grantable("open.external"));
         // Reserved and unimplemented — a manifest asking for it gets nothing.
         assert!(!is_grantable("network.client"));
         assert!(!is_grantable("backend.sidecar"));

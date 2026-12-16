@@ -168,6 +168,10 @@ function permissionLabel(permission: string): string {
       return "Call the endpoints listed below (the host makes the requests)";
     case "background.pop":
       return "Keep running while Kavibay is hidden, and bring its card to the front (with a sound if it asks)";
+    case "clipboard.write":
+      return "Copy text to your clipboard when you use it";
+    case "open.external":
+      return "Open web links (https) in your browser";
     default:
       return permission;
   }
@@ -1582,8 +1586,24 @@ export function isContractPackageFiles(files: GeneratedFile[]): boolean {
  */
 export function renderFilesForPrompt(files: GeneratedFile[]): string {
   return files
-    .map((file) => "```" + fenceLang(file.path) + ` path=${file.path}\n${file.contents}\n` + "```")
+    .map((file) => "```" + fenceLang(file.path) + ` path=${file.path}\n${promptContents(file)}\n` + "```")
     .join("\n\n");
+}
+
+/**
+ * Files past this many characters are shown by their start only.
+ *
+ * A bundled data file (the Emoji Picker copy's catalog is ~90 KB) would cost
+ * tens of thousands of tokens on every edit while the model has no reason to
+ * read it. Change turns return only the files they change, so a file left out
+ * here stays as it is unless the person asks about it.
+ */
+export const PROMPT_FILE_MAX_CHARS = 40_000;
+
+function promptContents(file: GeneratedFile): string {
+  if (file.contents.length <= PROMPT_FILE_MAX_CHARS) return file.contents;
+  const head = file.contents.slice(0, 600);
+  return `${head}\n… (${Math.round(file.contents.length / 1024)} KB of data cut here; it is unchanged. Do not return this file unless you are asked to change its data, and then return it whole.)`;
 }
 
 /** How much widget the first turn asks for; see `turnForPackage`. */
@@ -2424,7 +2444,10 @@ export function repairTurnFor(problems: string[]): string {
  *
  * `background.pop` passes too: in the open preview it can only beep and raise a
  * window that is already up, and without it nobody could hear the sound before
- * saving.
+ * saving. `clipboard.write` passes for the same reason: copying is the thing
+ * a person tries in the preview, and it only ever writes text the widget shows.
+ * `open.external` does not: a draft that opens browser tabs before anyone
+ * approved it is exactly what the consent screen is for.
  *
  * Once the package is enabled this is *not* the answer any more — the frame
  * checks `network.declared` against this list before the backend is consulted
@@ -2438,7 +2461,9 @@ export function previewPermissionsFor(files: GeneratedFile[]): string[] {
   try {
     const declared = (JSON.parse(manifest.contents) as { permissions?: unknown }).permissions;
     if (!Array.isArray(declared)) return [];
-    return ["storage.instance", "background.pop"].filter((permission) => declared.includes(permission));
+    return ["storage.instance", "background.pop", "clipboard.write"].filter((permission) =>
+      declared.includes(permission),
+    );
   } catch {
     return [];
   }

@@ -9,7 +9,13 @@
  */
 
 /** Permissions that may be granted when enabling a ready package. */
-const GRANTABLE_ON_ENABLE = new Set(["storage.instance", "network.declared", "background.pop"]);
+const GRANTABLE_ON_ENABLE = new Set([
+  "storage.instance",
+  "network.declared",
+  "background.pop",
+  "clipboard.write",
+  "open.external",
+]);
 
 import type { PackageOrigin } from "./runtimeTypes";
 
@@ -152,6 +158,10 @@ export function permissionLabel(permission: string): string {
       return "Call the endpoints listed below (the host makes the requests)";
     case "background.pop":
       return "Keep running while Kavibay is hidden, and bring its card to the front (with a sound if it asks)";
+    case "clipboard.write":
+      return "Copy text to your clipboard when you use it";
+    case "open.external":
+      return "Open web links (https) in your browser";
     default:
       return permission;
   }
