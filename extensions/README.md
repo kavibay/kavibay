@@ -92,9 +92,14 @@ What each one returns is in [../docs/provider-schema.md](../docs/provider-schema
 | Extension | `id` | What it reads | Needs |
 |-----------|------|---------------|-------|
 | Fitbit | `fitbit` | Profile, activity and sleep | **Fitbit** credential |
+| Gmail | `gmail` | Unread counts, messages; mark read, reply drafts | **Gmail** credential |
+| Home Assistant | `home-assistant` | Entities, climate; toggle, set temperature, any service | **Home Assistant** credential |
+| Jira | `jira` | Your issues, JQL search, projects; move, comment | **Jira** credential |
 | Linear | `linear` | Issues and teams | **Linear API Key** credential |
 | n8n | `n8n` | Workflows and executions | **n8n** credential |
 | Notion | `notion` | Pages and databases | **Notion** credential |
+| Todoist | `todoist` | Tasks (with filters) and projects; complete, add | **Todoist** credential |
+| Web source | `web-source` | Any JSON URL (values, lists) or RSS/Atom feed | **Web source** credential, one per site |
 
 ### System
 
@@ -132,6 +137,11 @@ learns *whether* it is connected.
 | `linearApi` | Linear provider | Personal API key, entered in settings |
 | `n8nApi` | n8n provider | Instance URL + API key, entered in settings |
 | `notionApi` | Notion provider | Internal integration secret, entered in settings |
+| `homeAssistantApi` | Home Assistant provider | Instance URL + long-lived access token, entered in settings |
+| `webSource` | Web source provider | Address + optional Authorization header, entered in settings |
+| `gmailOAuth2` | Gmail provider | Your own Google OAuth client with the Gmail API, then sign-in |
+| `todoistApi` | Todoist provider | Personal API token, entered in settings |
+| `jiraApi` | Jira provider | Jira Cloud site + email + API token (HTTP Basic), entered in settings |
 
 ## Anatomy
 

@@ -1,0 +1,9 @@
+{
+  "format": "contract",
+  "name": "home-assistant",
+  "version": "1.0.0",
+  "displayName": "Home Assistant",
+  "description": "Home Assistant entities, climate and services for widgets that connect a Home Assistant instance.",
+  "author": "kavibay",
+  "engines": { "kavibay": "^0.1" }
+}

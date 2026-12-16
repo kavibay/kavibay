@@ -1,0 +1,9 @@
+{
+  "format": "contract",
+  "name": "web-source",
+  "version": "1.0.0",
+  "displayName": "Web source (JSON / RSS)",
+  "description": "Any JSON URL or RSS/Atom feed, for widgets that read a data source without a dedicated connector.",
+  "author": "kavibay",
+  "engines": { "kavibay": "^0.1" }
+}

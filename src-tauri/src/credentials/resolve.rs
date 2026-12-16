@@ -102,6 +102,15 @@ impl ResolvedCredential {
                 Ok(request)
             }
             Injection::Header { name, value } => Ok(request.header(name, self.render(value)?)),
+            Injection::Basic { user, password } => {
+                Ok(request.basic_auth(self.render(user)?, Some(self.render(password)?)))
+            }
+            // A missing optional field means "no auth", not an error: the
+            // render fails only because the person left the field empty.
+            Injection::OptionalHeader { name, value } => match self.render(value) {
+                Ok(rendered) => Ok(request.header(name, rendered)),
+                Err(_) => Ok(request),
+            },
         }
     }
 
