@@ -9,6 +9,11 @@ import type { LlmCapability } from "./contract/sdk";
 export interface WidgetAppearance {
   /** `#rrggbb`. */
   background?: string;
+  /**
+   * `#rrggbb`, the one second hue on a solid card (a bar, a ring, a dot).
+   * Widgets read it as `var(--accent-rgb)`.
+   */
+  accent?: string;
   /** 0–1, the alpha of the background. */
   opacity?: number;
   /** Backdrop blur in CSS pixels; 0 is none. */

@@ -1,0 +1,14 @@
+{
+  "id": "todo-custom",
+  "name": "Todo (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Todo list. Change it in the Wizard.",
+  "basedOn": { "builtin": "todo", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 954, "y": -404 },
+    "defaultSize": { "w": 280, "h": 260 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance"]
+}

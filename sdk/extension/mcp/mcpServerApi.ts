@@ -51,3 +51,30 @@ export function setMcpServerPort(port: number): Promise<McpServerStatus> {
 export function retryMcpServer(): Promise<McpServerStatus> {
   return invoke<McpServerStatus>("mcp_server_retry");
 }
+
+/** A local coding agent Kavibay can connect to its MCP server by itself. */
+export type McpClientId = "claudeCode" | "codex";
+
+/**
+ * - `notFound`: its CLI is not on this computer.
+ * - `available`: installed, no Kavibay entry yet.
+ * - `outdated`: has a Kavibay entry for another address (e.g. an old port).
+ * - `connected`: reaches this server's current address.
+ */
+export type McpClientState = "notFound" | "available" | "outdated" | "connected";
+
+export interface McpClientInfo {
+  id: McpClientId;
+  name: string;
+  state: McpClientState;
+}
+
+/** Which coding agents are installed and whether they already reach Kavibay. */
+export function detectMcpClients(): Promise<McpClientInfo[]> {
+  return invoke<McpClientInfo[]>("mcp_clients_detect");
+}
+
+/** Add or update Kavibay in the client's user-wide MCP config, through its own CLI. */
+export function connectMcpClient(client: McpClientId): Promise<McpClientInfo> {
+  return invoke<McpClientInfo>("mcp_client_connect", { client });
+}

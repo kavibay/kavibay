@@ -107,6 +107,8 @@ export const ANSWERS: Record<string, (args: Args) => unknown> = {
 export const NO_OPS = new Set([
   // Dev-only stopwatch for the cockpit opening; Rust prints, the page has no terminal.
   "open_timing_report",
+  // Releases toggles Rust parked before the host listened; the page has no hotkeys.
+  "cockpit_host_ready",
   "web_storage_save",
   "settings_save_sections",
   "onboarding_preferences_save",
@@ -225,6 +227,8 @@ export const NOT_ON_WEB = new Set<string>([
   "mcp_server_set_port",
   "mcp_server_set_token",
   "mcp_server_retry",
+  "mcp_clients_detect",
+  "mcp_client_connect",
   // Installed (runtime) widget packages and their drafts.
   "runtime_extensions_root",
   "runtime_extensions_export_package",
@@ -234,6 +238,7 @@ export const NOT_ON_WEB = new Set<string>([
   "runtime_extensions_revoke_credential",
   "runtime_extensions_set_daily_budget",
   "runtime_extensions_budget_status",
+  "runtime_extensions_override_set",
 ]);
 
 const unanswered = new Set<string>();

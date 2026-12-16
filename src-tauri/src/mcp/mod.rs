@@ -3,6 +3,7 @@
 //! Product tools remain adapters over host services; this module owns only the
 //! loopback transport, its lifecycle and the backend-owned global setting.
 
+pub mod clients;
 pub mod presence;
 pub mod server;
 pub mod settings;

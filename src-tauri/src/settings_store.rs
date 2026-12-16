@@ -125,6 +125,12 @@ fn write_document(path: &Path, document: &Map<String, Value>) -> Result<(), Stri
 
 /// Merge top-level sections into the document, leaving every other one alone.
 fn merge_into(path: &Path, sections: Map<String, Value>) -> Result<(), String> {
+    // Writers now run on several threads (the frontend's save is an async
+    // command), so the read-modify-write and the shared temp file need one lock.
+    static MERGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _merge = MERGE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if sections.contains_key(VERSION_FIELD) {
         return Err(format!("`{VERSION_FIELD}` is not a settings section"));
     }
@@ -201,7 +207,10 @@ fn migrate_legacy_in(dir: &Path) -> Result<(), String> {
 }
 
 /// The whole document as text, or `None` when there is nothing usable to read.
-#[tauri::command]
+// Async so Tauri runs it on its thread pool, not the main thread: the main
+// thread also feeds keyboard input to the WebView, and a save there (sealing +
+// atomic write, slow in debug builds) froze typing for ~0.5 s after each save.
+#[tauri::command(async)]
 pub fn settings_load(app: AppHandle) -> Result<Option<String>, String> {
     let path = settings_path(&app)?;
     let document = load_document(&path)?;
@@ -218,7 +227,8 @@ pub fn settings_load(app: AppHandle) -> Result<Option<String>, String> {
 /// Sections the caller does not name keep their current value — this is the
 /// only write path, precisely so that the frontend saving its four sections
 /// cannot drop the ones Rust owns, or vice versa.
-#[tauri::command]
+// Async for the same reason as `settings_load`.
+#[tauri::command(async)]
 pub fn settings_save_sections(app: AppHandle, sections: Map<String, Value>) -> Result<(), String> {
     merge_into(&settings_path(&app)?, sections)
 }

@@ -36,6 +36,8 @@ import { tauriWidgetCapabilityTransport } from "../extension-host/tauriWidgetCap
 import { reportContentOverflow } from "../host/contentOverflow";
 import { accessProblemFor, type AccessProblem } from "./accessProblem";
 import RuntimeAccessBar from "./RuntimeAccessBar.vue";
+import { frameTheme, watchFrameTheme } from "./frameTheme";
+import type { SandboxTheme } from "../extension-host/sandboxTheme";
 
 const props = defineProps<{
   extId: string;
@@ -196,12 +198,32 @@ function onMessage(event: MessageEvent) {
   if (reply) postToExt(reply);
 }
 
+/**
+ * The host's tokens for this frame, applied by `frameGestures.js`, which the
+ * host serves into every package document. A package that writes its colours
+ * as `rgba(var(--fg-rgb, 232, 232, 234), 0.92)` then follows the mode and the
+ * ink of a coloured card; one that writes literals is untouched.
+ */
+function postTheme(theme: SandboxTheme) {
+  iframeRef.value?.contentWindow?.postMessage({ type: "kavibay.ext.theme", theme }, "*");
+}
+
+/** Each load is a new document with none of the tokens yet. */
+function onFrameLoad() {
+  postTheme(frameTheme(iframeRef.value));
+}
+
+let stopThemeWatch: (() => void) | undefined;
+
 onMounted(() => {
   window.addEventListener("message", onMessage);
+  stopThemeWatch = watchFrameTheme(() => iframeRef.value, postTheme);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("message", onMessage);
+  stopThemeWatch?.();
+  stopThemeWatch = undefined;
 });
 </script>
 
@@ -214,6 +236,7 @@ onBeforeUnmount(() => {
       :title="`Runtime extension ${extId}`"
       sandbox="allow-scripts"
       referrerpolicy="no-referrer"
+      @load="onFrameLoad"
     />
     <RuntimeAccessBar
       v-if="accessProblem"

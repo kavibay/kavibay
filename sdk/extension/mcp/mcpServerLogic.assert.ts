@@ -9,6 +9,7 @@ import {
   buildClaudeDesktopConfigSnippet,
   buildCodexCommand,
   buildCodexConfigSnippet,
+  buildMcpSetupPrompt,
   buildMcpUrl,
   isValidMcpPort,
   mcpStatusPresentation,
@@ -106,5 +107,13 @@ check(
   desktopToken.env.KAVIBAY_AUTH_HEADER === `Bearer ${MCP_TOKEN_PLACEHOLDER}`,
   "the token travels in the environment",
 );
+
+const openPrompt = buildMcpSetupPrompt(url);
+check(openPrompt.includes(`claude mcp add --scope user --transport http kavibay ${url}`), "setup prompt adds Claude Code user-wide");
+check(openPrompt.includes(buildCodexCommand(url)), "setup prompt carries the Codex command");
+check(!openPrompt.includes("token"), "open server prompt does not mention a token");
+const tokenPrompt = buildMcpSetupPrompt(url, true);
+check(tokenPrompt.includes("Ask me for the token"), "token prompt asks the user for the token");
+check(tokenPrompt.includes(MCP_TOKEN_ENV_VAR), "token prompt names the Codex variable");
 
 console.log("mcpServerLogic assertions passed");

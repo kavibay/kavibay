@@ -28,3 +28,9 @@ export { useWidgetData } from "./useWidgetData";
 export type { WidgetDataDef } from "./useWidgetData";
 export { WIDGET_FOCUS_EVENT, widgetFocusRequestMatches } from "./widgetFocusRequest";
 export type { WidgetFocusRequestDetail, WidgetSurface } from "./widgetFocusRequest";
+export {
+  QUICK_EDIT_REQUEST_EVENT,
+  QUICK_EDIT_STATUS_EVENT,
+  quickEditRequestProblem,
+} from "./widgetQuickEdit";
+export type { QuickEditRequest, QuickEditState, QuickEditStatus } from "./widgetQuickEdit";

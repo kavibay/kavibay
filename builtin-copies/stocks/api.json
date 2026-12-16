@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "endpoints": [
+    {
+      "id": "chart",
+      "description": "Reads stock and crypto prices for the symbols on your watchlist from Yahoo Finance.",
+      "method": "GET",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
+      "fallbackUrls": ["https://query2.finance.yahoo.com/v8/finance/chart/{symbol}"],
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      "path": {
+        "symbol": { "type": "string", "required": true, "maxLength": 24, "charset": "alnumSymbol" }
+      },
+      "query": {
+        "range": { "type": "enum", "values": ["1d", "5d"], "required": true },
+        "interval": { "type": "enum", "values": ["1d", "1h"], "required": true }
+      },
+      "cache": { "ttlSeconds": 300 }
+    }
+  ]
+}

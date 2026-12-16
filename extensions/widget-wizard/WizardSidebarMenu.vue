@@ -60,7 +60,7 @@ onUnmounted(() => {
         <PinIcon :size="16" /> {{ pinned ? 'Unpin' : 'Pin to top' }}
       </button>
       <button type="button" role="menuitem" :disabled="busy || !canRun" @click="emit('run')">
-        <CirclePlayIcon :size="16" /> Run on desk
+        <CirclePlayIcon :size="16" /> Add to desk
       </button>
       <button v-if="canCreate" type="button" role="menuitem" :disabled="busy" @click="emit('create')">
         <MessageSquareIcon :size="16" /> New conversation

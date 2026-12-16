@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Countdown</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; }
+      body {
+        font-family: system-ui, sans-serif;
+        font-size: 12px;
+        color: rgba(var(--fg-rgb, 232, 232, 234), 0.92);
+      }
+      button, input { font: inherit; color: inherit; }
+      .w { position: relative; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
+      .label { margin: 0; font-size: 12px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .display {
+        margin: 2px 0 0;
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .sub { margin: 6px 0 0; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .btn {
+        padding: 4px 10px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(var(--fg-rgb, 232, 232, 234), 0.12);
+        cursor: pointer;
+      }
+      .btn:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.2); }
+      .btn:focus-visible, .gear:focus-visible { outline: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .row { display: flex; align-items: center; gap: 6px; }
+      .bar { height: 6px; margin-top: 10px; border-radius: 999px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.14); overflow: hidden; }
+      .bar > i { display: block; height: 100%; border-radius: inherit; background: #e8c35a; transition: width 200ms; }
+      .gear {
+        position: absolute; top: 0; right: 0; width: 22px; height: 22px; padding: 0;
+        border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+        color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); opacity: 0; transition: opacity 120ms;
+      }
+      .w:hover .gear, .gear:focus-visible { opacity: 1; }
+      .edit {
+        position: absolute; inset: 0; display: none; flex-direction: column; gap: 6px;
+        padding: 2px; box-sizing: border-box; overflow: auto;
+      }
+      .edit.open { display: flex; }
+      .w.editing > :not(.edit) { visibility: hidden; }
+      .field {
+        width: 100%; box-sizing: border-box; padding: 4px 8px; border: 0; border-radius: 8px;
+        background: rgba(var(--fg-rgb, 232, 232, 234), 0.12); outline: none;
+      }
+      .field::placeholder { color: rgba(var(--fg-rgb, 232, 232, 234), 0.45); }
+
+      .w { justify-content: center; }
+
+    </style>
+  </head>
+  <body>
+    <div class="w" id="w">
+      <p class="label" id="title"></p>
+      <p class="display" id="days"></p>
+      <p class="sub" id="when"></p>
+      <button type="button" class="gear" id="gear" aria-label="Edit" title="Edit">✎</button>
+      <form class="edit" id="edit">
+        <input class="field" id="titleField" maxlength="60" placeholder="What are you counting down to?" />
+        <input class="field" id="dateField" type="date" required />
+        <div class="row"><button type="submit" class="btn">Done</button></div>
+      </form>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

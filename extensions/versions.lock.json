@@ -1,0 +1,182 @@
+{
+  "ai-usage": {
+    "version": "1.0.0",
+    "hash": "a1b9c190f867e107"
+  },
+  "alarm": {
+    "version": "1.0.0",
+    "hash": "75584583410f24c0"
+  },
+  "calculator": {
+    "version": "1.0.0",
+    "hash": "1a7ab62cdcd5786f"
+  },
+  "calendar": {
+    "version": "1.0.0",
+    "hash": "b606d886f4912fb6"
+  },
+  "clipboard": {
+    "version": "1.0.0",
+    "hash": "e676bc0f9b2aad8c"
+  },
+  "clock": {
+    "version": "1.0.0",
+    "hash": "0983ba20984bb99a"
+  },
+  "color-picker": {
+    "version": "1.0.0",
+    "hash": "e181f3b029f76c20"
+  },
+  "confetti": {
+    "version": "1.0.0",
+    "hash": "33bb0d4fb27e3f69"
+  },
+  "emoji-picker": {
+    "version": "1.0.0",
+    "hash": "6059a17bf512cb22"
+  },
+  "fitbit": {
+    "version": "1.0.0",
+    "hash": "a9855f6bb3d5c737"
+  },
+  "focus-tracker": {
+    "version": "1.0.0",
+    "hash": "5bd5594596eccb21"
+  },
+  "gallery": {
+    "version": "1.0.0",
+    "hash": "b4d05cde2088b432"
+  },
+  "github": {
+    "version": "1.0.0",
+    "hash": "8ee9b148e75dde1a"
+  },
+  "gmail": {
+    "version": "1.0.0",
+    "hash": "fc993f5f597e31d6"
+  },
+  "heart-rate": {
+    "version": "1.0.0",
+    "hash": "e237b4c23c397b26"
+  },
+  "home-assistant": {
+    "version": "1.0.0",
+    "hash": "47c50558f322f3f2"
+  },
+  "image": {
+    "version": "1.0.0",
+    "hash": "0abfc8c37a22d632"
+  },
+  "jira": {
+    "version": "1.0.0",
+    "hash": "3f1f751992280904"
+  },
+  "kill-port": {
+    "version": "1.0.0",
+    "hash": "472421268efeb745"
+  },
+  "launcher-buttons": {
+    "version": "1.0.0",
+    "hash": "c514b2328be6a0f7"
+  },
+  "linear": {
+    "version": "1.0.0",
+    "hash": "06a8a6d5d0e74ca3"
+  },
+  "moodist": {
+    "version": "1.0.0",
+    "hash": "456afb7e978e5b16"
+  },
+  "n8n": {
+    "version": "1.0.0",
+    "hash": "19ec11ca5d0fe2fe"
+  },
+  "notes": {
+    "version": "1.0.0",
+    "hash": "b2a4f039695510ca"
+  },
+  "notion": {
+    "version": "1.0.0",
+    "hash": "2acd68b5fdfc0fce"
+  },
+  "now-playing": {
+    "version": "1.0.0",
+    "hash": "b64cfcdc6b46dc08"
+  },
+  "one-purpose-llm": {
+    "version": "1.0.0",
+    "hash": "4b7a718ddcc4b54f"
+  },
+  "pomodoro": {
+    "version": "1.0.0",
+    "hash": "072194bba9a284b0"
+  },
+  "redacted": {
+    "version": "1.0.0",
+    "hash": "d8b133e3cb8b65a3"
+  },
+  "snake": {
+    "version": "1.0.0",
+    "hash": "e08e015e6f4364db"
+  },
+  "snippets": {
+    "version": "1.0.0",
+    "hash": "2b3cf586a8027a36"
+  },
+  "spotify": {
+    "version": "1.0.0",
+    "hash": "18c0b5dc73f245bc"
+  },
+  "stocks": {
+    "version": "1.0.0",
+    "hash": "9293a0fde5f3bcae"
+  },
+  "stopwatch": {
+    "version": "1.0.0",
+    "hash": "db323a1bec705e74"
+  },
+  "system-info": {
+    "version": "1.0.0",
+    "hash": "07ef17e102816d5e"
+  },
+  "tado": {
+    "version": "1.0.0",
+    "hash": "900c9f81ff828c41"
+  },
+  "time-tracker": {
+    "version": "1.0.0",
+    "hash": "a532b987e5d28030"
+  },
+  "timer": {
+    "version": "1.0.0",
+    "hash": "7392b3ac9575a02a"
+  },
+  "tmdb": {
+    "version": "1.0.0",
+    "hash": "699e8bba39cf65ae"
+  },
+  "todo": {
+    "version": "1.0.0",
+    "hash": "b681eb0f2c353032"
+  },
+  "todoist": {
+    "version": "1.0.0",
+    "hash": "87b2022da989b9aa"
+  },
+  "tv-remote": {
+    "version": "1.0.0",
+    "hash": "76ed440f2730cb22"
+  },
+  "weather": {
+    "version": "1.0.0",
+    "hash": "fafe6a49dd463441"
+  },
+  "web-source": {
+    "version": "1.0.0",
+    "hash": "abf40c13a56e1b9c"
+  },
+  "widget-wizard": {
+    "version": "1.1.0",
+    "hash": "79d2a823fbe6e8eb"
+  }
+}

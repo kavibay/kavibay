@@ -1,0 +1,15 @@
+{
+  "id": "stopwatch-custom",
+  "name": "Stopwatch (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Stopwatch. Change it in the Wizard.",
+  "basedOn": { "builtin": "stopwatch", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 720, "y": 200 },
+    "defaultSize": { "w": 520, "h": 240 },
+    "defaultHideTitle": true
+  },
+  "commands": [],
+  "permissions": ["storage.instance"]
+}

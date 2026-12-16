@@ -2,6 +2,10 @@
  * Run: npx tsx extensions/widget-wizard/widgetWizardLogic.assert.ts
  */
 import {
+  bubbleTime,
+  lowerEffortLevel,
+  turnDuration,
+  stampNewBubbles,
   wizardMcpContinuationPrompt,
   attachmentProblem,
   autoApprovedGrant,
@@ -64,6 +68,7 @@ import {
   describeDraftError,
   describeExportError,
   describeWizardError,
+  wizardErrorSettings,
   fileSetProblem,
   renderReachesForCtx,
   lintGeneratedFiles,
@@ -126,6 +131,11 @@ if (!mcpPrompt.startsWith('Use Kavibay MCP to update widget "notion-datenbank-2"
   || !mcpPrompt.includes("latest draft first") || !mcpPrompt.includes("expectedRevision")
   || !mcpPrompt.includes("review and Save") || !mcpPrompt.endsWith("Changes I want: ")) {
   throw new Error("MCP handoff must target the exact widget, continue its draft and leave Save to the user");
+}
+const mcpPromptWithSetup = wizardMcpContinuationPrompt("clock-custom", "SETUP-STEPS");
+if (!mcpPromptWithSetup.includes("do not have the Kavibay MCP tools yet") || !mcpPromptWithSetup.includes("SETUP-STEPS")
+  || !mcpPromptWithSetup.endsWith("Changes I want: ") || mcpPrompt.includes("do not have the Kavibay MCP tools")) {
+  throw new Error("MCP handoff carries connection setup only when given, and still ends with the ask");
 }
 import type { WizardBubble } from "./widgetWizardLogic";
 
@@ -709,6 +719,16 @@ assert(
   describeWizardError("not_configured").includes("Settings"),
   "a missing key points at where to fix it",
 );
+assert(
+  describeWizardError("needs_reauth").includes("Sign in again"),
+  "expired plan sign-in is explained",
+);
+assert(
+  wizardErrorSettings("needs_reauth", "openai")?.focus === "openai" &&
+    wizardErrorSettings("needs_reauth", "openai")?.section === "ai",
+  "expired sign-in links to the model's settings",
+);
+assert(wizardErrorSettings("rate_limited", "openai") === undefined, "no link where settings do not help");
 assert(
   describeWizardError("provider_error:400:bad model").includes("bad model"),
   "the provider's own detail survives",
@@ -3162,4 +3182,29 @@ assert(!turnForPackage("make it grey", "habits", { scope: "rich" }).includes("Sc
   assert(withCardFlags(next, { padding: false }) === next, "same value: files returned untouched");
 }
 
+{
+  assertEq(turnDuration(8349), "8.3s", "seconds with tenths");
+  assertEq(turnDuration(64_900), "1m 4s", "minutes and seconds");
+  const today = new Date(2026, 11, 16, 21, 43).getTime();
+  assert(!bubbleTime(today, today, "de-DE").includes("."), "today: time only");
+  assertEq(bubbleTime(new Date(2026, 11, 15, 9, 5).getTime(), today, "de-DE"), "15.12. 09:05", "earlier day: with date");
+  const bubbles: { role: "user"; text: string; at?: number }[] = [
+    { role: "user", text: "old" },
+    { role: "user", text: "new" },
+  ];
+  stampNewBubbles(bubbles, 1, 42);
+  assertEq(bubbles.map((b) => b.at), [undefined, 42], "only new bubbles are stamped");
+}
+
 console.log("widgetWizardLogic.assert.ts: ok");
+
+// --- lowerEffortLevel: "Think less and try again" ---------------------------------
+{
+  const levels = ["low", "medium", "high", "xhigh", "max"];
+  if (lowerEffortLevel(levels, "high") !== "medium") throw new Error("one step down from a chosen level");
+  if (lowerEffortLevel(levels, "low") !== undefined) throw new Error("nothing below the lowest");
+  if (lowerEffortLevel(levels, undefined) !== "low") throw new Error("model default goes to the lowest level");
+  if (lowerEffortLevel(["none", "low", "high"], undefined) !== "low") throw new Error("prefer a level that still reasons");
+  if (lowerEffortLevel(["none", "low"], "low") !== "none") throw new Error("none is a step too");
+  if (lowerEffortLevel(undefined, "high") !== undefined) throw new Error("no levels, no step");
+}

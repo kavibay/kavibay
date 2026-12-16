@@ -68,6 +68,11 @@ export interface RuntimeInstallRecord {
    * confused into loading something.
    */
   contractGrant?: ContractGrant | null;
+  /**
+   * The built-in this package stands in for, when the person turned that on
+   * (backend-owned, see `runtime_extensions_override_set`).
+   */
+  replacesBuiltin?: string | null;
 }
 
 /**

@@ -93,7 +93,7 @@ pub fn register_shortcut(app: &AppHandle) {
     });
 
     if app.global_shortcut().register(shortcut).is_ok() {
-        println!("[shortcut] {text} (quick actions) registered");
+        crate::shortcut_log(format!("{text} (quick actions) registered"));
         app.manage(QuickActionShortcut::new(Some(shortcut)));
         return;
     }
@@ -119,7 +119,7 @@ pub fn register_shortcut(app: &AppHandle) {
             continue;
         }
         state.replace(shortcut);
-        println!("[shortcut] {text} (quick actions) registered on retry");
+        crate::shortcut_log(format!("{text} (quick actions) registered on retry"));
         return;
     });
 }

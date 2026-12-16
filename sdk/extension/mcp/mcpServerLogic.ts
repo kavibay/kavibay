@@ -144,6 +144,40 @@ export function buildCodexCommand(url: string, tokenRequired = false): string {
   return tokenRequired ? `${base} --bearer-token-env-var ${MCP_TOKEN_ENV_VAR}` : base;
 }
 
+/**
+ * One prompt the user pastes into any coding agent (Claude Code, Codex, …):
+ * the agent picks its own `mcp add` command, runs it and checks the result, so
+ * the user needs no terminal and does not have to know which client they run.
+ */
+export function buildMcpSetupPrompt(url: string, tokenRequired = false): string {
+  const lines = [
+    "Connect yourself to Kavibay, my local widget app, over MCP. It runs a Streamable HTTP MCP server on this computer.",
+    "",
+    "Server name: kavibay",
+    `URL: ${url}`,
+  ];
+  if (tokenRequired) {
+    lines.push(
+      `Auth: the server needs a bearer token (header "Authorization: Bearer <token>"). Ask me for the token, I will paste it from Kavibay's MCP settings.`,
+    );
+  }
+  lines.push(
+    "",
+    "Add it to your user-wide MCP configuration with your own CLI, for example:",
+    // `--scope user`: Claude Code's default scope is the current folder only.
+    `- Claude Code: ${buildClaudeCodeCommand(url, tokenRequired).replace("claude mcp add ", "claude mcp add --scope user ")}`,
+    `- Codex: ${buildCodexCommand(url, tokenRequired)}`,
+  );
+  if (tokenRequired) {
+    lines.push(`  (Codex reads the token from the ${MCP_TOKEN_ENV_VAR} environment variable; tell me how to set it.)`);
+  }
+  lines.push(
+    "",
+    "If a server named kavibay already exists, replace it. Then check that the connection works and tell me in one sentence whether I need to restart or reload you to use the Kavibay tools.",
+  );
+  return lines.join("\n");
+}
+
 /** Convenience helper for consumers that already have a backend status object. */
 export function mcpStatusPresentationFor(
   status: Pick<McpServerStatus, "state" | "desiredEnabled">,

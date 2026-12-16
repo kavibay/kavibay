@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Stopwatch</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: var(--text, rgba(255, 255, 255, 0.92)); }
+      .stopwatch { width: 100%; height: 100%; container-type: inline-size; }
+      .layout { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 16px; box-sizing: border-box; }
+      .main { display: flex; flex-direction: column; }
+      .readout { text-align: center; }
+      .time { margin: 0; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; line-height: 1.1; }
+      .status { margin: 6px 0 14px; font-size: 12px; color: var(--text-muted, rgba(255, 255, 255, 0.5)); }
+      .actions { display: flex; flex-direction: column; gap: 8px; }
+      .secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .btn { width: 100%; padding: 10px 14px; border: none; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .btn-primary { background: #6b8cae; color: #fff; }
+      .btn-ghost { background: transparent; color: var(--text-muted, rgba(255, 255, 255, 0.55)); }
+      .btn-ghost:hover:not(:disabled) { color: var(--text, rgba(255, 255, 255, 0.9)); }
+      .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+      .laps-panel { min-height: 0; margin-top: 14px; }
+      .laps-heading { margin: 0; color: var(--text-faint, rgba(255, 255, 255, 0.48)); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+      .empty { margin: 10px 0 0; color: var(--text-faint, rgba(255, 255, 255, 0.42)); font-size: 12px; line-height: 1.4; }
+      .laps { list-style: none; margin: 10px 0 0; padding: 0; max-height: 140px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08)); }
+      .lap { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.06)); }
+      .lap-label { color: var(--text-muted, rgba(255, 255, 255, 0.55)); }
+      .lap-split { font-weight: 600; }
+      .lap-total { min-width: 4.5rem; color: var(--text-faint, rgba(255, 255, 255, 0.45)); text-align: right; }
+      @container (min-width: 500px) {
+        .layout { display: grid; grid-template-columns: minmax(240px, 3fr) minmax(190px, 2fr); }
+        .main { min-width: 0; padding-right: 20px; border-right: 1px solid var(--border, rgba(255, 255, 255, 0.09)); }
+        .readout { margin: 24px 0 20px; }
+        .laps-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding-left: 20px; }
+        .laps { flex: 1 1 auto; max-height: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stopwatch">
+      <div class="layout">
+        <section class="main">
+          <div class="readout">
+            <p class="time" id="time">00:00.00</p>
+            <p class="status" id="status">Ready</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="run">Start</button>
+            <div class="secondary">
+              <button type="button" class="btn btn-ghost" id="lap" disabled>Lap</button>
+              <button type="button" class="btn btn-ghost" id="reset">Reset</button>
+            </div>
+          </div>
+        </section>
+        <aside class="laps-panel">
+          <p class="laps-heading">Laps</p>
+          <p class="empty" id="empty">Record a lap while running.</p>
+          <ul class="laps" id="laps" aria-label="Lap times" hidden></ul>
+        </aside>
+      </div>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

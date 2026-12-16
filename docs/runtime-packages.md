@@ -56,6 +56,14 @@ of as a card, and Ctrl+Enter puts it on the desk — for something used briefly,
 like a calculator. A value the host cannot use falls back to its own default
 instead of failing the package.
 
+`"appearance"` gives the card a look of its own: `background` and `accent`
+(`#rrggbb`), `opacity` (0–1), `blur` (px), `radius` (px), `shadow` (boolean),
+and `editable: true` to let each card change it in its settings. A solid
+background drops the glass and hands your frame a matching ink as `--fg-rgb`.
+Which colours to use, and how to write text so it follows them, is in the house
+style under "Colouring the whole card". The same key works in a contract
+package's `ui`.
+
 `defaultSize` applies to the *first* card of your package. After someone resizes
 one, the host reuses that size for every later one, so treat the manifest value
 as an opening guess rather than the size people will see.

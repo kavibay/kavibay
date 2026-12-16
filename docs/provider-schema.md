@@ -56,6 +56,19 @@ Needs a connected account. The widget gate shows a connect prompt until then.
 
 No actions — this provider is read-only.
 
+## Gmail
+
+`kavibay.gmail/gmail` · `extensions/gmail/provider.ts`
+
+Needs a connected account. The widget gate shows a connect prompt until then.
+
+| Query | Reads | Arguments | Returns | Refresh |
+|---|---|---|---|---|
+| `counts` | How many messages in the Gmail inbox are unread, how many there are, and how many unread conversations | none | `{ unread: number, total: number, unreadThreads: number }` | 1 min |
+| `messages` | Gmail messages, newest first, with sender, subject, snippet and a link. query is a Gmail search (default: is:unread in:inbox; e.g. in:inbox, is:starred, from:boss@example.com). limit defaults to 10, at most 25. | `query?: string`, `limit?: number` | `list of { id: string, threadId: string, fromName: string, fromAddress: string, subject: string, snippet: string, date: string, unread: boolean, starred: boolean, important: boolean, url: string }` | 1 min |
+
+Actions: `markRead` (write), `createReplyDraft` (write).
+
 ## Heart Rate (Bluetooth)
 
 `kavibay.heart-rate/heart-rate` · `extensions/heart-rate/provider.ts`
@@ -67,6 +80,34 @@ Needs no credential.
 | `live` | The latest heart rate in bpm from a Bluetooth heart-rate sensor (e.g. a Fitbit Air sharing its heart rate), when it arrived (ms since epoch) and whether a sensor is connected; bpm is null until a sensor is found or while it is off the wrist | none | `{ bpm: number?, at: number?, connected: boolean }` | 1 s |
 
 No actions — this provider is read-only.
+
+## Home Assistant
+
+`kavibay.home-assistant/home-assistant` · `extensions/home-assistant/provider.ts`
+
+Needs a connected account. The widget gate shows a connect prompt until then.
+
+| Query | Reads | Arguments | Returns | Refresh |
+|---|---|---|---|---|
+| `climate` | Home Assistant thermostats and heating zones: mode, what they are doing, current and target temperature and humidity. | none | `list of { id: string, entityId: string, name: string, hvacMode: string, hvacAction: string?, currentTemperature: number?, targetTemperature: number?, currentHumidity: number?, unit: string? }` | 30 s |
+| `entities` | Every Home Assistant entity (lights, switches, sensors, …) with its state, sorted by name. domain narrows it to one kind, e.g. light, sensor, switch, binary_sensor, climate, cover, media_player. value is the state as a number for sensors, else null. | `domain?: string` | `list of { id: string, entityId: string, domain: string, name: string, state: string, value: number?, unit: string?, deviceClass: string?, icon: string?, lastChanged: string }` | 15 s |
+| `entity` | One Home Assistant entity with its state and every attribute as JSON text (attributesJson) for domain-specific values like brightness or media title. | `entityId: string` (from `entities`) | `{ id: string, entityId: string, domain: string, name: string, state: string, value: number?, unit: string?, deviceClass: string?, icon: string?, lastChanged: string, attributesJson: string }` | 10 s |
+
+Actions: `toggle` (write), `setTemperature` (write), `callService` (write).
+
+## Jira
+
+`kavibay.jira/jira` · `extensions/jira/provider.ts`
+
+Needs a connected account. The widget gate shows a connect prompt until then.
+
+| Query | Reads | Arguments | Returns | Refresh |
+|---|---|---|---|---|
+| `myIssues` | Open Jira issues assigned to you, most recently updated first | none | `list of { id: string, key: string, summary: string, status: string, statusCategory: string, priority: string, issueType: string, assignee: string, projectKey: string, updated: string, dueDate: string, url: string }` | 1 min |
+| `projects` | The Jira projects you can see | none | `list of { id: string, key: string, name: string }` | 5 min |
+| `search` | Jira issues matching a JQL query, e.g. project = ABC AND statusCategory != Done ORDER BY priority DESC. limit defaults to 25, at most 100. statusCategory is new (to do), indeterminate (in progress) or done. | `jql: string`, `limit?: number` | `list of { id: string, key: string, summary: string, status: string, statusCategory: string, priority: string, issueType: string, assignee: string, projectKey: string, updated: string, dueDate: string, url: string }` | 1 min |
+
+Actions: `moveIssue` (write), `addComment` (write).
 
 ## Linear
 
@@ -161,6 +202,19 @@ Needs a connected account. The widget gate shows a connect prompt until then.
 
 No actions — this provider is read-only.
 
+## Todoist
+
+`kavibay.todoist/todoist` · `extensions/todoist/provider.ts`
+
+Needs a connected account. The widget gate shows a connect prompt until then.
+
+| Query | Reads | Arguments | Returns | Refresh |
+|---|---|---|---|---|
+| `projects` | Your Todoist projects | none | `list of { id: string, name: string, color: string, inbox: boolean, favorite: boolean }` | 5 min |
+| `tasks` | Open Todoist tasks, due first, then by priority (1 = P1 urgent … 4 = none). filter is a Todoist filter such as today, overdue | today, 7 days, #Work or p1; without it, every open task (or one project's, with projectId). | `filter?: string`, `projectId?: string` (from `projects`) | `list of { id: string, content: string, description: string, projectId: string, priority: number, dueDate: string, dueDateTime: string?, dueText: string, recurring: boolean, labels: list of string, url: string }` | 1 min |
+
+Actions: `completeTask` (write), `createTask` (write).
+
 ## Weather (Open-Meteo)
 
 `kavibay.weather/weather` · `extensions/weather/provider.ts`
@@ -176,5 +230,19 @@ Needs no credential.
 | `places` | Places matching a name, so a widget can offer a list to pick from | `name: string` | `list of { id: string, name: string }` | 1440 min |
 | `sun` | Today's sunrise, sunset, moonrise and moonset for a place, in that place's local time, plus the daylight length and the moon phase (0 and 1 new moon, 0.5 full moon) | `location: string` (from `places`) | `{ place: string, sunrise: string?, sunset: string?, daylightMinutes: number?, moonrise: string?, moonset: string?, moonPhase: number? }` | 60 min |
 | `temperatureHours` | Hourly outdoor temperature (°C) and surface air pressure (hPa) for a place between two local times (at most 48 hours, within the last 92 days). A sleep's startTime and endTime fit as they are | `location: string` (from `places`), `start: string`, `end: string` | `list of { time: string, temperature: number?, pressure: number? }` | 60 min |
+
+No actions — this provider is read-only.
+
+## Web source (JSON / RSS)
+
+`kavibay.web-source/web-source` · `extensions/web-source/provider.ts`
+
+Needs a connected account. The widget gate shows a connect prompt until then.
+
+| Query | Reads | Arguments | Returns | Refresh |
+|---|---|---|---|---|
+| `feed` | Reads an RSS or Atom feed from the connected address (path appended, empty = the address itself). Newest first as the feed orders them; limit defaults to 20. summary is plain text, at most 1000 characters. link is the item's web page. | `path?: string`, `limit?: number` | `list of { id: string, title: string, link: string, summary: string, published: string, author: string }` | 5 min |
+| `json` | Reads JSON from the connected address. path is appended to the address (empty = the address itself, may carry ?query). pointer picks a value inside, as a dot path (main.temp, items.0.name) or a JSON pointer (/main/temp). Returns the value as JSON text, as text/number when it is a scalar, and every scalar leaf below it as path/value pairs. | `path?: string`, `pointer?: string` | `{ json: string, kind: string, text: string?, number: number?, entries: list of { path: string, value: string?, number: number? } }` | 1 min |
+| `jsonList` | Reads a JSON list from the connected address (path and pointer as in json; pointer must select a list). Each item comes back with its index, a best-guess label (title, name, label, id) and the item as JSON text, at most 200. | `path?: string`, `pointer?: string` | `list of { index: number, label: string, json: string }` | 1 min |
 
 No actions — this provider is read-only.

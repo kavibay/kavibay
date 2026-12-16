@@ -31,7 +31,7 @@ import type { JsonBridge } from "../bridge";
 import {
   SandboxHostPort, initMessage, isMounted, isReady, readFailure, readFault, themeMessage,
 } from "../sandboxTransport";
-import { readTheme } from "../sandboxTheme";
+import { frameTheme, watchFrameTheme } from "../../runtime/frameTheme";
 import { resolveBodyError, resolveBodyPhase } from "../widgetPhase";
 import WidgetSkeleton from "./WidgetSkeleton.vue";
 import WidgetError from "./WidgetError.vue";
@@ -97,8 +97,7 @@ function postToGuest(message: unknown) {
  * computed value is the only place the truth is complete.
  */
 function pushTheme() {
-  const computed = getComputedStyle(document.documentElement);
-  postToGuest(themeMessage(readTheme((token) => computed.getPropertyValue(token))));
+  postToGuest(themeMessage(frameTheme(iframeRef.value)));
 }
 
 function onMessage(event: MessageEvent) {
@@ -170,10 +169,7 @@ function onMessage(event: MessageEvent) {
  * both. The media query covers the system switching underneath a mode of
  * "auto", which changes no attribute here at all.
  */
-let themeObserver: MutationObserver | undefined;
-const systemScheme = typeof matchMedia === "function"
-  ? matchMedia("(prefers-color-scheme: dark)")
-  : undefined;
+let stopThemeWatch: (() => void) | undefined;
 
 function open() {
   port?.dispose();
@@ -216,19 +212,14 @@ onMounted(() => {
   window.addEventListener("message", onMessage);
   open();
 
-  themeObserver = new MutationObserver(pushTheme);
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["style", "class", "data-color-mode"],
-  });
-  systemScheme?.addEventListener("change", pushTheme);
+  // Also watches the card: a colour of its own changes the ink the frame reads.
+  stopThemeWatch = watchFrameTheme(() => iframeRef.value, (theme) => postToGuest(themeMessage(theme)));
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("message", onMessage);
-  themeObserver?.disconnect();
-  themeObserver = undefined;
-  systemScheme?.removeEventListener("change", pushTheme);
+  stopThemeWatch?.();
+  stopThemeWatch = undefined;
   // Closing the port unsubscribes everything the frame opened. Since finding 15
   // a subscribed query schedules its own refresh, so skipping this would keep
   // calling the provider for a widget that is no longer on screen.

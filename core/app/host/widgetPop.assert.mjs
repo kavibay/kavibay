@@ -48,6 +48,7 @@ const context = {
   defFor: (type) => ({ keepAliveWhenHidden: type === "background" }),
   isEnabled: () => true,
   getExtension: (type) => type,
+  getInstanceExtension: (type) => type,
   runExtensionHook: (_type, hook, id) => trace.push(`${hook}:${id}`),
   raiseWidget: (id) => trace.push(`raise:${id}`),
   persist() {}, disposePurgedHidden() {}, scheduleRegionSync() {},

@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, provide, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { WIDGET_FOCUS_EVENT, type WidgetSurface } from "@sdk";
+import { QUICK_EDIT_REQUEST_EVENT, WIDGET_FOCUS_EVENT, type WidgetSurface } from "@sdk";
 import { getExtension } from "../extensions/registry";
 import { onWizardPackagesChanged } from "../extension-host/cockpit";
 import CommandHost from "../extension-host/ui/CommandHost.vue";
@@ -33,27 +33,44 @@ provide("widgetSurface", "desk" satisfies WidgetSurface);
  * The first one, from the URL, is there only when the window was just created.
  */
 let viewMounted = false;
-let pending: WidgetWindowRequest | null = initialRequest();
+let pending: WidgetWindowRequest | null = null;
 
 function initialRequest(): WidgetWindowRequest {
   const raw = new URLSearchParams(location.search).get("request");
   return raw ? (JSON.parse(raw) as WidgetWindowRequest) : {};
 }
 
+/** Quick edits queue on their own, so one cannot drop a focus request or another edit. */
+const pendingQuickEdits: NonNullable<WidgetWindowRequest["quickEdit"]>[] = [];
+{
+  const first = initialRequest();
+  if (first.quickEdit) pendingQuickEdits.push(first.quickEdit);
+  else pending = first;
+}
+
 function onRequest(request: WidgetWindowRequest) {
-  pending = request;
+  if (request.quickEdit) {
+    pendingQuickEdits.push(request.quickEdit);
+  } else {
+    pending = request;
+  }
   flush();
 }
 
 function flush() {
-  if (!viewMounted || !pending) return;
+  if (!viewMounted) return;
+  // Handed to the Wizard's quick-edit listener; nothing is focused or shown.
+  for (const quickEdit of pendingQuickEdits.splice(0)) {
+    window.dispatchEvent(new CustomEvent(QUICK_EDIT_REQUEST_EVENT, { detail: quickEdit }));
+  }
+  if (!pending) return;
   const request = pending;
   pending = null;
   // An action runs here, where the widget's state is; it asks for focus itself.
   if (request.action) {
     void extension?.actionHandlers[request.action]?.({ instanceId: "", args: request.args ?? {} });
   } else {
-    focusWidget(request.openPackageId);
+    focusWidget(request.openPackageId, request.customizeBuiltin);
   }
 }
 
@@ -63,17 +80,24 @@ provide("kavibayWidgetViewMounted", (id: string) => {
   flush();
 });
 
-function focusWidget(openPackageId?: string) {
+function focusWidget(openPackageId?: string, customizeBuiltin?: string) {
   window.dispatchEvent(new CustomEvent(WIDGET_FOCUS_EVENT, {
-    detail: { instanceId, surface: "desk" satisfies WidgetSurface, ...(openPackageId ? { openPackageId } : {}) },
+    detail: {
+      instanceId,
+      surface: "desk" satisfies WidgetSurface,
+      ...(openPackageId ? { openPackageId } : {}),
+      ...(customizeBuiltin ? { customizeBuiltin } : {}),
+    },
   }));
 }
 
 /** The widget opening itself (a new project) or another widget (onto the desk). */
 function onRunRuntimeWidget(event: Event) {
-  const detail = (event as CustomEvent<{ typeId?: string; openPackageId?: string }>).detail;
+  const detail = (
+    event as CustomEvent<{ typeId?: string; openPackageId?: string; customizeBuiltin?: string }>
+  ).detail;
   if (!detail?.typeId) return;
-  if (detail.typeId === props.typeId) focusWidget(detail.openPackageId);
+  if (detail.typeId === props.typeId) focusWidget(detail.openPackageId, detail.customizeBuiltin);
   else void invoke("widget_window_run", { detail }).catch(console.error);
 }
 

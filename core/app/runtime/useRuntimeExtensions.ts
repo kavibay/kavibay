@@ -10,6 +10,7 @@ import { getExtension } from "../extensions/registry";
 import { withRealPathSeparators } from "./manifestValidate";
 import { BACKGROUND_POP } from "./permissions";
 import { DEFAULT_CONTENT_SCALE, clampContentScale } from "../host/resizeLogic";
+import { normalizeWidgetAppearance } from "../host/widgetAppearance";
 import { useDeveloperPrefs } from "../settings/useDeveloperPrefs";
 import {
   canEnableRuntimeExt,
@@ -21,6 +22,7 @@ import {
 } from "./runtimeInstallLogic";
 import { onWizardPackagesChanged, syncWidgetPackages } from "../extension-host/cockpit";
 import type { HostExtensionRef, ScannedRuntimeExtension } from "./runtimeTypes";
+import { activeOverrides, overriddenBuiltins, overrideFor } from "./builtinOverride";
 
 /**
  * A widget saved in the wizard belongs in the palette immediately.
@@ -63,6 +65,25 @@ async function refreshInstalls(): Promise<void> {
   installs.value = await invoke<RuntimeInstallRecord[]>(
     "runtime_extensions_installs_list",
   );
+}
+
+/**
+ * Recompute which packages stand in for built-ins.
+ *
+ * Called after every change to the scan or the install records — the same
+ * places that call `syncWidgetPackages`, for the same reason: a stand-in that
+ * outlived its package's grant would be a card the person cannot explain.
+ */
+function syncOverrides(): void {
+  const { developerExtensionsEnabled } = useDeveloperPrefs();
+  overriddenBuiltins.value = activeOverrides(scanned.value, installs.value, {
+    isBuiltinWidget: (id) => getExtension(id)?.isWidget === true,
+    isVisible: (row) =>
+      runtimeExtVisible({
+        developerExtensionsEnabled: developerExtensionsEnabled.value,
+        origin: row.origin,
+      }),
+  });
 }
 
 /** Find install row for an id (if any). */
@@ -118,6 +139,7 @@ export function scannedToHostRef(
     // own default, and a package's declared size never applied at all.
     ...(row.defaultSize ? { defaultSize: { ...row.defaultSize } } : {}),
     iconUrl: iconPath ? runtimeEntryUrlFor(row.id, iconPath) : undefined,
+    ...(row.basedOn ? { basedOn: { ...row.basedOn } } : {}),
     allowDuplicate: true,
     position: { x: 0, y: 0 },
     flush: false,
@@ -134,6 +156,7 @@ export function scannedToHostRef(
     playground: false,
     hugHeight: false,
     ...(row.openIn === "panel" ? { openIn: "panel" as const } : {}),
+    ...runtimeAppearance(row.appearance),
     // A dropped-in package cannot declare itself opaque; see `ui.opaque`.
     opaque: false,
     // From the grant, not the manifest: running hidden is what the person
@@ -144,6 +167,20 @@ export function scannedToHostRef(
     grantedPermissions: install?.grantedPermissions
       ? [...install.grantedPermissions]
       : [],
+  };
+}
+
+/**
+ * A package's `ui.appearance`, read like a bundled widget's: the same fields,
+ * clamped the same way, and `editable` lets each card change it. A look is
+ * paint only, so it needs no permission; the card's chrome stays the host's.
+ */
+function runtimeAppearance(raw: unknown): Pick<HostExtensionRef, "appearance" | "appearanceEditable"> {
+  const appearance = normalizeWidgetAppearance(raw);
+  const editable = typeof raw === "object" && raw !== null && (raw as { editable?: unknown }).editable === true;
+  return {
+    ...(appearance ? { appearance } : {}),
+    ...(editable ? { appearanceEditable: true } : {}),
   };
 }
 
@@ -188,13 +225,29 @@ export function builtinToHostRef(ext: RegisteredExtension): HostExtensionRef {
 }
 
 /**
- * Resolve typeId via built-in registry, else ready+enabled runtime registry.
+ * Resolve typeId: a customized copy standing in for a built-in first, then the
+ * built-in registry, else the ready+enabled runtime registry.
  * Hidden packages resolve to undefined — see `runtimeExtVisible`.
+ *
+ * A stand-in keeps the package's own `id` (its storage, grants and frame are
+ * keyed by it) and carries the built-in's id in `replacesBuiltin`. If the
+ * package cannot be resolved after all, the card falls back to the built-in.
  */
 export function resolveExtension(typeId: string): HostExtensionRef | undefined {
+  const standIn = overrideFor(typeId);
+  if (standIn !== undefined && standIn !== typeId) {
+    const copy = resolveRuntimeExtension(standIn);
+    if (copy) return { ...copy, replacesBuiltin: typeId };
+  }
+
   const builtin = getExtension(typeId);
   if (builtin?.isWidget) return builtinToHostRef(builtin);
 
+  return resolveRuntimeExtension(typeId);
+}
+
+/** A ready, visible and enabled runtime package by id, or undefined. */
+function resolveRuntimeExtension(typeId: string): HostExtensionRef | undefined {
   const { developerExtensionsEnabled } = useDeveloperPrefs();
   const row = scanned.value.find((s) => s.id === typeId);
   if (!row || row.status !== "ready") return undefined;
@@ -257,6 +310,7 @@ export function useRuntimeExtensions() {
     // just have been given or withdrawn, and one of them forgetting is a widget
     // that renders nothing with no way to tell why.
     syncWidgetPackages(scanned.value, installs.value);
+    syncOverrides();
     return scanned.value;
   }
 
@@ -308,7 +362,24 @@ export function useRuntimeExtensions() {
     // just wrote. Waiting for the next scan would leave the widget the user has
     // this moment approved still showing that it has not been.
     syncWidgetPackages(scanned.value, installs.value);
+    syncOverrides();
     return true;
+  }
+
+  /**
+   * Let package `id` stand in for built-in `builtinId`, or with `id: null`
+   * reset the built-in to its original.
+   *
+   * Rust checks that the package is enabled and that its manifest names this
+   * built-in; it refuses anything else. Reset never deletes the package and
+   * never touches the built-in's data, so it can always be undone.
+   */
+  async function setOverride(builtinId: string, id: string | null): Promise<void> {
+    installs.value = await invoke<RuntimeInstallRecord[]>(
+      "runtime_extensions_override_set",
+      { builtin: builtinId, id },
+    );
+    syncOverrides();
   }
 
   /** Ready + enabled runtime packages as HostExtensionRef, minus hidden ones. */
@@ -343,6 +414,7 @@ export function useRuntimeExtensions() {
     rescan,
     list,
     setEnabled,
+    setOverride,
     enabledHostRefs,
     getRuntimeHostRef,
     resolveExtension,

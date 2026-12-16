@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Timer</title>
+    <style>
+      html, body { margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: var(--text, rgba(255, 255, 255, 0.92)); }
+      .timer { width: 100%; }
+      .ringing .time { color: #e07a5f; }
+      .time { margin: 0; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; line-height: 1.1; transition: color 0.2s ease; }
+      .status { margin: 6px 0 12px; font-size: 12px; color: var(--text-muted, rgba(255, 255, 255, 0.5)); }
+      .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 6px; margin-bottom: 10px; }
+      .chip { width: 100%; padding: 6px 10px; border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-radius: 999px;
+        background: var(--fill, rgba(255, 255, 255, 0.06)); color: var(--text-muted, rgba(255, 255, 255, 0.75)); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .chip.active { border-color: rgba(224, 122, 95, 0.55); background: rgba(224, 122, 95, 0.22); color: #fff; }
+      .locked { opacity: 0.45; }
+      button:disabled, input:disabled { cursor: not-allowed; }
+      .custom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 12px; }
+      .custom input { min-width: 0; padding: 8px 10px; border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-radius: 999px;
+        background: var(--inset-bg, rgba(0, 0, 0, 0.2)); color: inherit; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+      .custom input::placeholder { color: var(--text-faint, rgba(255, 255, 255, 0.35)); }
+      .custom input:focus { outline: none; border-color: var(--border-strong, rgba(255, 255, 255, 0.28)); }
+      .actions { display: flex; flex-direction: column; gap: 8px; }
+      .btn { width: 100%; padding: 10px 14px; border: none; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .btn-compact { padding: 8px 12px; }
+      .btn-primary { background: #e07a5f; color: #fff; }
+      .btn-ghost { background: transparent; color: var(--text-muted, rgba(255, 255, 255, 0.55)); }
+      .btn-ghost:hover { color: var(--text, rgba(255, 255, 255, 0.9)); }
+    </style>
+  </head>
+  <body>
+    <div class="timer" id="root">
+      <p class="time" id="time">05:00</p>
+      <p class="status" id="status">Ready</p>
+      <div class="presets" id="presets"></div>
+      <div class="custom" id="custom">
+        <input type="text" id="customInput" placeholder="Custom (min or m:ss)" />
+        <button type="button" class="btn btn-ghost btn-compact" id="set">Set</button>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="run">Start</button>
+        <button type="button" class="btn btn-ghost" id="reset">Reset</button>
+      </div>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -188,6 +188,22 @@ pub fn connections_copy(app: AppHandle, source: String, target: String) -> Resul
 /// for the preview every time the app started.
 const PREVIEW_OWNER_PREFIX: &str = "widget:wizard-preview-";
 
+/// The card an owner belongs to.
+///
+/// A customized copy of a built-in in the contract format keeps its own state
+/// per card under `widget:<package>~<instance>` (see `copyStateInstanceId` in
+/// `core/app/runtime/builtinOverride.ts`), so its account choice is separate
+/// from the built-in's. That binding lives as long as the card does.
+fn card_owner(owner: &str) -> String {
+    match owner
+        .strip_prefix("widget:")
+        .and_then(|rest| rest.rsplit_once('~'))
+    {
+        Some((_, instance)) => format!("widget:{instance}"),
+        None => owner.to_string(),
+    }
+}
+
 /// Drop bindings belonging to widget instances that no longer exist.
 ///
 /// `live` is every owner the desk catalog still lists. Removing a card already
@@ -216,7 +232,8 @@ pub fn prune(conn: &Connection, live: &[String]) -> Result<usize, String> {
         if owner.starts_with(PREVIEW_OWNER_PREFIX) {
             continue;
         }
-        if !live.iter().any(|keep| keep == &owner) {
+        let card = card_owner(&owner);
+        if !live.iter().any(|keep| keep == &owner || keep == &card) {
             stale.push(owner);
         }
     }
@@ -466,11 +483,14 @@ mod tests {
         // Both id shapes `newInstanceId` can produce must be collectable.
         select(&conn, "widget:inst-1730000000000-abc123", "githubPat", "a").unwrap();
         select(&conn, "widget:wizard-preview-my-widget", "githubPat", "a").unwrap();
+        // A customized copy's binding on a live card survives; on a dead one it goes.
+        select(&conn, "widget:weather-custom~alive", "githubPat", "a").unwrap();
+        select(&conn, "widget:weather-custom~gone", "githubPat", "a").unwrap();
 
         let live = vec!["widget:alive".to_string()];
-        // Two of the four `widget:` owners are collectable: the preview and the
-        // live card are not.
-        assert_eq!(prune(&conn, &live).unwrap(), 2);
+        // Three owners are collectable: `gone`, the `inst-` card and the copy on
+        // `gone`. The preview, the live card and the copy on it are not.
+        assert_eq!(prune(&conn, &live).unwrap(), 3);
 
         let left: Vec<String> = conn
             .prepare("SELECT owner FROM connection_bindings ORDER BY owner")
@@ -484,6 +504,7 @@ mod tests {
             vec![
                 "host:default".to_string(),
                 "widget:alive".to_string(),
+                "widget:weather-custom~alive".to_string(),
                 "widget:wizard-preview-my-widget".to_string(),
             ],
             "the app default, the live card and the Wizard preview all survive"

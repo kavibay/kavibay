@@ -17,6 +17,12 @@ const DEBOUNCE_MS = 300;
 export interface NotesModel {
   state: Ref<NotesWidgetState>;
   setMarkdown(markdown: string): void;
+  /**
+   * The editor changed. `read` serializes it; it runs only when the debounced
+   * save fires (or on flush), not on every keystroke, because serializing the
+   * whole note and replacing `state` re-rendered the view per key.
+   */
+  markDirty(read: () => string): void;
   setToolbarVisible(visible: boolean): void;
   openUrl(url: string): Promise<void>;
   copyText(text: string): Promise<void>;
@@ -73,6 +79,23 @@ export const notesWidget = defineWidget<Record<string, never>>({
       let saveTimer: ReturnType<typeof setTimeout> | undefined;
       let hydrated = false;
       let persistence = Promise.resolve();
+      let readPending: (() => string) | undefined;
+
+      /** Pull the editor's latest Markdown into `state` once, if it changed. */
+      const applyPending = () => {
+        const read = readPending;
+        readPending = undefined;
+        if (!read) return;
+        let markdown: string;
+        try {
+          markdown = read();
+        } catch {
+          return; // editor already destroyed; its last flush saved the text
+        }
+        if (markdown !== state.value.markdown) {
+          state.value = normalizeState({ ...state.value, markdown });
+        }
+      };
 
       const persistNow = (): Promise<void> => {
         if (!hydrated) return Promise.resolve();
@@ -80,6 +103,7 @@ export const notesWidget = defineWidget<Record<string, never>>({
           clearTimeout(saveTimer);
           saveTimer = undefined;
         }
+        applyPending();
         const snapshot = normalizeState(state.value);
         persistence = persistence
           .catch(() => undefined)
@@ -97,7 +121,13 @@ export const notesWidget = defineWidget<Record<string, never>>({
       };
 
       const setMarkdown = (markdown: string) => {
+        readPending = undefined;
         state.value = normalizeState({ ...state.value, markdown });
+        schedulePersist();
+      };
+
+      const markDirty = (read: () => string) => {
+        readPending = read;
         schedulePersist();
       };
 
@@ -108,7 +138,11 @@ export const notesWidget = defineWidget<Record<string, never>>({
 
       menuActions.set(ctx.instanceId, {
         toggleToolbar: () => setToolbarVisible(!state.value.toolbarVisible),
-        copyMarkdown: () => ctx.clipboard!.writeText(state.value.markdown),
+        // Copy what is on screen, not the last debounced save.
+        copyMarkdown: () => {
+          applyPending();
+          return ctx.clipboard!.writeText(state.value.markdown);
+        },
       });
 
       onScopeDispose(() => {
@@ -125,6 +159,7 @@ export const notesWidget = defineWidget<Record<string, never>>({
       return {
         state,
         setMarkdown,
+        markDirty,
         setToolbarVisible,
         openUrl: (url) => ctx.openExternal!.open(url),
         copyText: (text) => ctx.clipboard!.writeText(text),

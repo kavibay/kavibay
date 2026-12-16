@@ -1,0 +1,14 @@
+{
+  "id": "time-tracker-custom",
+  "name": "Time Tracker (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Time Tracker. Change it in the Wizard.",
+  "basedOn": { "builtin": "time-tracker", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 160, "y": 200 },
+    "defaultSize": { "w": 340, "h": 320 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance"]
+}

@@ -125,6 +125,17 @@ export interface WidgetCapabilityTransport {
   wizardRuntimeReadPackage(id: string): Promise<unknown>;
   wizardRuntimeDeletePackage(id: string): Promise<void>;
   /**
+   * Show package `id` on a built-in's cards instead of the built-in, or put
+   * the built-in back (`id: null`). Optional: older hosts and fixtures lack it.
+   */
+  wizardRuntimeSetBuiltinOverride?(builtin: string, id: string | null): Promise<void>;
+  /**
+   * The Wizard's starter for customizing built-in `catalogId` (see
+   * `customizeBuiltinSource.ts`). On the transport rather than in the host so
+   * the embed package, which reuses the host, never reaches the catalog.
+   */
+  wizardBuiltinStarter?(catalogId: string, updateFrom?: string): Promise<unknown>;
+  /**
    * Ask for a place to put the widget, then write a zip of its files there.
    *
    * The dialog belongs on this side of the seam, which is why the id is the

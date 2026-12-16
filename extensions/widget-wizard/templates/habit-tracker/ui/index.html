@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Habits</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; }
+      body {
+        font-family: system-ui, sans-serif;
+        font-size: 12px;
+        color: rgba(var(--fg-rgb, 232, 232, 234), 0.92);
+      }
+      button, input { font: inherit; color: inherit; }
+      .w { position: relative; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
+      .label { margin: 0; font-size: 12px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .display {
+        margin: 2px 0 0;
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .sub { margin: 6px 0 0; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .btn {
+        padding: 4px 10px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(var(--fg-rgb, 232, 232, 234), 0.12);
+        cursor: pointer;
+      }
+      .btn:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.2); }
+      .btn:focus-visible, .gear:focus-visible { outline: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .row { display: flex; align-items: center; gap: 6px; }
+      .bar { height: 6px; margin-top: 10px; border-radius: 999px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.14); overflow: hidden; }
+      .bar > i { display: block; height: 100%; border-radius: inherit; background: #b6e3a0; transition: width 200ms; }
+      .gear {
+        position: absolute; top: 0; right: 0; width: 22px; height: 22px; padding: 0;
+        border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+        color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); opacity: 0; transition: opacity 120ms;
+      }
+      .w:hover .gear, .gear:focus-visible { opacity: 1; }
+      .edit {
+        position: absolute; inset: 0; display: none; flex-direction: column; gap: 6px;
+        padding: 2px; box-sizing: border-box; overflow: auto;
+      }
+      .edit.open { display: flex; }
+      .w.editing > :not(.edit) { visibility: hidden; }
+      .field {
+        width: 100%; box-sizing: border-box; padding: 4px 8px; border: 0; border-radius: 8px;
+        background: rgba(var(--fg-rgb, 232, 232, 234), 0.12); outline: none;
+      }
+      .field::placeholder { color: rgba(var(--fg-rgb, 232, 232, 234), 0.45); }
+
+      .habits { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+      .habit { display: flex; align-items: center; gap: 8px; }
+      .habit-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .days { display: flex; gap: 4px; }
+      .day {
+        width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%;
+        background: rgba(var(--fg-rgb, 232, 232, 234), 0.14);
+      }
+      .day.on { background: #b6e3a0; }
+      .day.today { cursor: pointer; box-shadow: 0 0 0 1px rgba(var(--fg-rgb, 232, 232, 234), 0.5); }
+      .streak { width: 30px; text-align: right; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); font-variant-numeric: tabular-nums; }
+      .edit-item { display: flex; gap: 4px; }
+
+    </style>
+  </head>
+  <body>
+    <div class="w" id="w">
+      <p class="label">Habits · this week</p>
+      <div class="habits" id="habits"></div>
+      <button type="button" class="gear" id="gear" aria-label="Edit habits" title="Edit habits">✎</button>
+      <form class="edit" id="edit">
+        <div id="editList" class="habits"></div>
+        <input class="field" id="newHabit" maxlength="40" placeholder="Add a habit, then Enter" />
+        <div class="row"><button type="button" class="btn" id="done">Done</button></div>
+      </form>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

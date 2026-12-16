@@ -26,9 +26,11 @@ const SECTION: &str = "ai";
 // Preserve each saved choice's role in the model lineup.
 fn current_model_id(id: &str) -> &str {
     match id {
-        "gpt-5.6-sol" => "gpt-6-astra",
-        "gpt-5.6-terra" => "gpt-6-sol",
+        "gpt-5.6-sol" | "gpt-6-astra" => "gpt-6.3-astra",
+        "gpt-5.6-terra" | "gpt-6-sol" => "gpt-6.2-sol",
         "gpt-5.6-luna" => "gpt-6-luna",
+        "chatgpt/gpt-6-astra" => "chatgpt/gpt-6.3-astra",
+        "chatgpt/gpt-6-sol" => "chatgpt/gpt-6.2-sol",
         _ => id,
     }
 }

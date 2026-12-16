@@ -11,6 +11,7 @@ import {
   toRaw,
   watch,
 } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type {
@@ -23,6 +24,7 @@ import type {
 import { normalizeWidgetAppearance, type WidgetAppearance } from "./widgetAppearance";
 import {
   getExtension,
+  getInstanceExtension,
   listExtensions,
   runExtensionAction,
   runDuplicateHook,
@@ -32,6 +34,7 @@ import {
   resolveExtension,
   useRuntimeExtensions,
 } from "../runtime/useRuntimeExtensions";
+import { overriddenBuiltins, seedCopyFromBuiltin } from "../runtime/builtinOverride";
 import { WIDGET_FOCUS_EVENT, type WidgetSurface } from "@sdk";
 import { warmLazyViews } from "@sdk/lazyView";
 import { initialSizeForExtension } from "../extensions/initialSize";
@@ -184,8 +187,11 @@ const { hideOnOutsideClick, widgetLayoutMode } = useAppearance();
 const { disabledIds, isEnabled } = useExtensionsPrefs();
 const { open: settingsOpen } = useSettingsModal();
 const { show: showExtensionAbout } = useExtensionAboutModal();
-const { rescan: rescanRuntimeExtensions, developerExtensionsEnabled } =
-  useRuntimeExtensions();
+const {
+  rescan: rescanRuntimeExtensions,
+  developerExtensionsEnabled,
+  setOverride: setBuiltinOverride,
+} = useRuntimeExtensions();
 const onboarding = useOnboarding();
 const paletteWidgetPrefs = usePaletteWidgetPrefs();
 
@@ -279,7 +285,7 @@ function reloadInstances(): void {
   const next = instancesForDesk(layoutDoc, layoutDoc.activeDeskId);
   instances.splice(0, instances.length, ...next);
   for (const instance of instances) {
-    if (getExtension(instance.typeId)?.hugHeight && instance.height !== undefined) {
+    if (getInstanceExtension(instance.typeId)?.hugHeight && instance.height !== undefined) {
       delete instance.height;
     }
   }
@@ -482,7 +488,7 @@ function suspendLeavingMountedSet(
     if (!prevMountedIds.has(instance.instanceId)) continue;
     if (nextMountedIds.has(instance.instanceId)) continue;
     if (skipInstanceIds?.has(instance.instanceId)) continue;
-    runExtensionHook(getExtension(instance.typeId), "onSuspend", instance.instanceId);
+    runExtensionHook(getInstanceExtension(instance.typeId), "onSuspend", instance.instanceId);
   }
 }
 
@@ -495,7 +501,7 @@ function resumeEnteringMountedSet(
     if (keepsAliveWhenHidden(instance)) continue;
     if (!nextMountedIds.has(instance.instanceId)) continue;
     if (prevMountedIds.has(instance.instanceId)) continue;
-    runExtensionHook(getExtension(instance.typeId), "onResume", instance.instanceId);
+    runExtensionHook(getInstanceExtension(instance.typeId), "onResume", instance.instanceId);
   }
 }
 
@@ -588,7 +594,11 @@ let ctrlShortcutHintHeld = false;
  * no longer cover the palette the user is typing in.
  */
 const paletteFront = ref(true);
-let widgetFocusRequest: { instanceId: string; openPackageId?: string } | null = null;
+let widgetFocusRequest: {
+  instanceId: string;
+  openPackageId?: string;
+  customizeBuiltin?: string;
+} | null = null;
 let highlightClearTimer: ReturnType<typeof setTimeout> | undefined;
 let focusPopClearTimer: ReturnType<typeof setTimeout> | undefined;
 let focusPopFrame: number | undefined;
@@ -637,6 +647,18 @@ let gestureBefore: LayoutGeometrySnapshot | null = null;
 /** Wall-clock of last close vs geometry push — Ctrl+Z undoes the newer one. */
 let lastCloseUndoAt = 0;
 let lastGeometryUndoAt = 0;
+
+/**
+ * Surface being dragged or resized right now: an instance id, "palette", or
+ * "all" for a Ctrl group move. Its glass blur is switched off for the gesture,
+ * because WebView2 re-renders a moving backdrop-filter on every frame.
+ */
+const gestureTarget = ref<string | null>(null);
+
+/** Is this surface part of the running move/resize gesture? */
+function inGesture(id: string): boolean {
+  return gestureTarget.value === id || gestureTarget.value === "all";
+}
 
 /** Remember layout geometry at the start of a move/resize gesture. */
 function beginLayoutGesture(): void {
@@ -722,9 +744,9 @@ function undoCloseAction(): void {
   reloadInstances();
   const typeId = entry.catalog.typeId;
   if (entry.disposed) {
-    runExtensionHook(getExtension(typeId), "onCreate", entry.instanceId);
+    runExtensionHook(getInstanceExtension(typeId), "onCreate", entry.instanceId);
   } else {
-    runExtensionHook(getExtension(typeId), "onResume", entry.instanceId);
+    runExtensionHook(getInstanceExtension(typeId), "onResume", entry.instanceId);
   }
   persist();
   scheduleRegionSync();
@@ -832,7 +854,7 @@ let widgetWindows = false;
 
 /** The extension when `typeId` opens in its own window rather than as a card. */
 function windowedExtension(typeId: string) {
-  const extension = getExtension(typeId);
+  const extension = getInstanceExtension(typeId);
   return widgetWindows && extension?.ownWindow ? extension : undefined;
 }
 
@@ -891,9 +913,9 @@ watch(
       const wasEnabled = !prev.has(instance.typeId);
       const nowEnabled = !next.has(instance.typeId);
       if (wasEnabled && !nowEnabled) {
-        runExtensionHook(getExtension(instance.typeId), "onSuspend", instance.instanceId);
+        runExtensionHook(getInstanceExtension(instance.typeId), "onSuspend", instance.instanceId);
       } else if (!wasEnabled && nowEnabled) {
-        runExtensionHook(getExtension(instance.typeId), "onResume", instance.instanceId);
+        runExtensionHook(getInstanceExtension(instance.typeId), "onResume", instance.instanceId);
       }
     }
     scheduleRegionSync();
@@ -975,6 +997,7 @@ function onPointerDown(event: PointerEvent, target: DragTarget) {
   };
 
   beginLayoutGesture();
+  gestureTarget.value = moveGroup ? "all" : "palette";
   captureEl.setPointerCapture(event.pointerId);
   setClickThroughPaused(true);
   event.preventDefault();
@@ -1007,6 +1030,7 @@ function onWidgetMovePointerDown(event: PointerEvent, instanceId: string) {
     startOffset: { ...(instances.find((i) => i.instanceId === instanceId)?.offset ?? { x: 0, y: 0 }) },
   };
   beginLayoutGesture();
+  gestureTarget.value = moveGroup ? "all" : instanceId;
   anchor.setPointerCapture(event.pointerId);
   setClickThroughPaused(true);
   event.preventDefault();
@@ -1031,8 +1055,37 @@ function pointerOverPalette(event: PointerEvent): boolean {
   );
 }
 
-/** Move the active drag target while keeping a resolution-scaled edge inset. */
+let pendingMove: PointerEvent | null = null;
+let moveFrame = 0;
+
+/**
+ * Coalesce drag moves to one per frame. The handler reads several palette rects
+ * (drop targets) right after writing the card position; doing that per event
+ * forced a layout each time. In a frame callback the layout is still clean.
+ */
 function onPointerMove(event: PointerEvent) {
+  if (!drag) return;
+  pendingMove = event;
+  if (moveFrame) return;
+  moveFrame = requestAnimationFrame(() => {
+    moveFrame = 0;
+    const next = pendingMove;
+    pendingMove = null;
+    if (next) applyPointerMove(next);
+  });
+}
+
+/** Apply a pending move now (drag end must not lose the last position). */
+function flushPointerMove() {
+  if (moveFrame) cancelAnimationFrame(moveFrame);
+  moveFrame = 0;
+  const next = pendingMove;
+  pendingMove = null;
+  if (next) applyPointerMove(next);
+}
+
+/** Move the active drag target while keeping a resolution-scaled edge inset. */
+function applyPointerMove(event: PointerEvent) {
   if (!drag) return;
 
   const { width, height } = drag;
@@ -1121,6 +1174,8 @@ function onPointerMove(event: PointerEvent) {
  */
 function onPointerUp(event: PointerEvent) {
   if (!drag) return;
+  flushPointerMove();
+  gestureTarget.value = null;
   const movedWidgetId =
     drag.target.kind === "widget" ? drag.target.instanceId : null;
   const { captureEl } = drag;
@@ -1208,7 +1263,7 @@ async function onDuplicate(instanceId: string) {
   if (!source) return;
 
   const copy = duplicateInstance(source);
-  await runDuplicateHook(getExtension(source.typeId), source.instanceId, copy.instanceId);
+  await runDuplicateHook(getInstanceExtension(source.typeId), source.instanceId, copy.instanceId);
   flushToDoc();
   applyLayoutDoc(
     addCatalogInstance(
@@ -1299,7 +1354,7 @@ function onHide(instanceId: string) {
   if (!instance || instance.hidden === true) return;
   pushCloseUndo({ kind: "hide", instanceId });
   if (!keepsAliveWhenHidden(instance)) {
-    runExtensionHook(getExtension(instance.typeId), "onSuspend", instance.instanceId);
+    runExtensionHook(getInstanceExtension(instance.typeId), "onSuspend", instance.instanceId);
   }
   instance.hidden = true;
   instance.hiddenAt = Date.now();
@@ -1451,7 +1506,7 @@ async function openCockpit(alreadyShown = false, withPalette = true) {
         if (instance.pinned || instance.hidden) continue;
         if (!isEnabled(instance.typeId)) continue;
         if (keepsAliveWhenHidden(instance)) continue;
-        runExtensionHook(getExtension(instance.typeId), "onResume", instance.instanceId);
+        runExtensionHook(getInstanceExtension(instance.typeId), "onResume", instance.instanceId);
       }
     }
     void nextTick().then(() => {
@@ -1492,7 +1547,7 @@ function closeCockpit(options: { keepPeeked?: boolean } = {}): boolean {
       if (keepsAliveWhenHidden(instance)) continue;
       // A grabbed widget stays on screen, so it must keep running too.
       if (peekKept.value.has(instance.instanceId)) continue;
-      runExtensionHook(getExtension(instance.typeId), "onSuspend", instance.instanceId);
+      runExtensionHook(getInstanceExtension(instance.typeId), "onSuspend", instance.instanceId);
     }
     cockpitOpen.value = false;
   } else {
@@ -1505,7 +1560,7 @@ function closeCockpit(options: { keepPeeked?: boolean } = {}): boolean {
       if (instance.pinned || instance.hidden) continue;
       if (!isEnabled(instance.typeId)) continue;
       if (keepsAliveWhenHidden(instance)) continue;
-      runExtensionHook(getExtension(instance.typeId), "onSuspend", instance.instanceId);
+      runExtensionHook(getInstanceExtension(instance.typeId), "onSuspend", instance.instanceId);
     }
   }
   if (!shouldKeepWindowAfterDismiss(instances, palettePinned.value, peekKept.value)) {
@@ -1663,7 +1718,7 @@ function onMoveToPanel(instanceId: string) {
     onHide(instanceId);
     // Hiding means "off screen" and suspends the widget, but this one is about
     // to be on screen in the panel — a suspended clock would sit there frozen.
-    runExtensionHook(getExtension(typeId), "onResume", instanceId);
+    runExtensionHook(getInstanceExtension(typeId), "onResume", instanceId);
   }
   // A keyboard move can start from a desk card while the palette is closed.
   // Open it before sending the request so the inline target is immediately visible.
@@ -1701,7 +1756,7 @@ function onRevealWidget(instanceId: string, onlyWidget = false) {
     // Reuse the temporary keep from a peek: no saved pin, same dismiss path.
     peekKept.value.add(instanceId);
     if (!wasMounted && !keepsAliveWhenHidden(instance)) {
-      runExtensionHook(getExtension(instance.typeId), "onResume", instanceId);
+      runExtensionHook(getInstanceExtension(instance.typeId), "onResume", instanceId);
     }
     raiseWidget(instanceId);
     void nextTick(recoverLayoutIntoViewport);
@@ -1710,7 +1765,7 @@ function onRevealWidget(instanceId: string, onlyWidget = false) {
     if (!cockpitOpen.value) void openCockpit();
     // Pinned + was Hidden: not covered by cockpit session resume.
     if (wasHidden && instance.pinned) {
-      runExtensionHook(getExtension(instance.typeId), "onResume", instance.instanceId);
+      runExtensionHook(getInstanceExtension(instance.typeId), "onResume", instance.instanceId);
     }
   }
   onboarding.notifyWidgetVisible(instance.typeId);
@@ -2111,7 +2166,7 @@ function onDuplicateKeydown(event: KeyboardEvent) {
 
   const target = widgetChordTarget();
   if (!target) return;
-  if (getExtension(target.typeId)?.allowDuplicate === false) return;
+  if (getInstanceExtension(target.typeId)?.allowDuplicate === false) return;
 
   event.preventDefault();
   event.stopPropagation();
@@ -2158,7 +2213,11 @@ function onWidgetCloseKeydown(event: KeyboardEvent) {
  * Bring a widget to the front, flash it, and ask it to take input focus
  * (Notes focuses the TipTap editor). Used by palette note findings.
  */
-async function onFocusWidget(instanceId: string, openPackageId?: string) {
+async function onFocusWidget(
+  instanceId: string,
+  openPackageId?: string,
+  customizeBuiltin?: string,
+) {
   const instance = instances.find((item) => item.instanceId === instanceId);
   if (!instance) return;
   // Tab / Enter focus ends the live selection preview.
@@ -2171,7 +2230,11 @@ async function onFocusWidget(instanceId: string, openPackageId?: string) {
   frontInstanceId.value = instanceId;
   // Focus moved into the card (Tab / Enter on a search hit) — palette steps back.
   paletteFront.value = false;
-  widgetFocusRequest = { instanceId, ...(openPackageId ? { openPackageId } : {}) };
+  widgetFocusRequest = {
+    instanceId,
+    ...(openPackageId ? { openPackageId } : {}),
+    ...(customizeBuiltin ? { customizeBuiltin } : {}),
+  };
   onHighlightWidget(instanceId);
   onFocusPop(instanceId);
 
@@ -2326,8 +2389,9 @@ async function onQuickActionOpenWidget(payload: {
 
 /** A first-party builder saved a runtime package and wants to open it now. */
 async function onRunRuntimeWidget(event: Event) {
-  const detail = (event as CustomEvent<{ typeId?: string; openPackageId?: string }>)
-    .detail;
+  const detail = (
+    event as CustomEvent<{ typeId?: string; openPackageId?: string; customizeBuiltin?: string }>
+  ).detail;
   const typeId = detail?.typeId;
   if (typeof typeId !== "string" || !typeId) return;
   // Bundled widgets are already registered; opening them must not wait for disk scans.
@@ -2335,10 +2399,10 @@ async function onRunRuntimeWidget(event: Event) {
   const windowed = windowedExtension(typeId);
   if (windowed) {
     closeCockpit();
-    await openWidgetWindow(
-      windowed,
-      detail?.openPackageId ? { openPackageId: detail.openPackageId } : {},
-    );
+    await openWidgetWindow(windowed, {
+      ...(detail?.openPackageId ? { openPackageId: detail.openPackageId } : {}),
+      ...(detail?.customizeBuiltin ? { customizeBuiltin: detail.customizeBuiltin } : {}),
+    });
     return;
   }
   /**
@@ -2352,7 +2416,9 @@ async function onRunRuntimeWidget(event: Event) {
    */
   const visible = instances.find((row) => row.typeId === typeId && row.hidden !== true);
   const instanceId = visible?.instanceId ?? onAddType(typeId);
-  if (instanceId) await onFocusWidget(instanceId, detail?.openPackageId);
+  if (instanceId) {
+    await onFocusWidget(instanceId, detail?.openPackageId, detail?.customizeBuiltin);
+  }
 }
 
 /**
@@ -2363,6 +2429,81 @@ async function onRunRuntimeWidget(event: Event) {
  * visible one, or make one — instead of this path guessing at an instance and
  * guessing wrong whenever there are two Wizards.
  */
+/**
+ * "Reset to original" on a card showing a customized copy: every card of that
+ * built-in shows the built-in again, with the data it had. The copy stays
+ * installed as an ordinary custom widget, so this can be undone in Settings.
+ */
+async function onResetToOriginal(builtinId: string) {
+  try {
+    await setBuiltinOverride(builtinId, null);
+  } catch (error) {
+    console.error("[kavibay] resetting a built-in to its original failed:", error);
+  }
+}
+
+/**
+ * Keep the built-ins' lifecycle hooks honest when a copy starts or stops
+ * standing in. A built-in whose cards now show the copy is suspended (never
+ * disposed: its data is what "Reset to original" goes back to), and one that
+ * is back is created again, the same hook it gets at start-up.
+ */
+watch(overriddenBuiltins, (now, before) => {
+  // `flush: "sync"` below: the seed has to land before the cards re-render
+  // with the copy and its frame reads storage.
+  for (const entry of layoutDoc.catalog) {
+    const was = before.has(entry.typeId);
+    const is = now.has(entry.typeId);
+    if (!was && is) {
+      const builtin = getExtension(entry.typeId);
+      runExtensionHook(builtin, "onSuspend", entry.instanceId);
+      // Before the copy's frame asks for its storage: the card opens in the
+      // copy with what it had in the original (once; see seedCopyFromBuiltin).
+      const packageId = now.get(entry.typeId);
+      if (builtin && packageId) {
+        try {
+          seedCopyFromBuiltin(
+            packageId,
+            { id: entry.typeId, version: builtin.version },
+            entry.instanceId,
+            globalThis.localStorage,
+            resolveExtension(entry.typeId)?.packageFormat === "contract" ? "contract" : "runtime",
+          );
+        } catch (error) {
+          console.error("[kavibay] carrying a built-in's data into its copy failed:", error);
+        }
+      }
+    } else if (was && !is) {
+      runExtensionHook(getExtension(entry.typeId), "onCreate", entry.instanceId);
+    }
+  }
+}, { flush: "sync" });
+
+/**
+ * "Customize…" on a built-in's card: the Wizard opens a new project that
+ * rebuilds this built-in as a package (see `customizeBuiltin.ts`). Nothing is
+ * replaced until the copy is saved and turned on in Settings.
+ */
+function onCustomizeBuiltin(typeId: string) {
+  window.dispatchEvent(
+    new CustomEvent("kavibay:run-runtime-widget", {
+      detail: { typeId: WIDGET_WIZARD_ID, customizeBuiltin: typeId },
+    }),
+  );
+}
+
+/**
+ * "Update in Wizard" on a copy whose original changed: the Wizard opens the
+ * copy with a request to carry the original's changes over.
+ */
+function onUpdateFromOriginal(builtinId: string, packageId: string) {
+  window.dispatchEvent(
+    new CustomEvent("kavibay:run-runtime-widget", {
+      detail: { typeId: WIDGET_WIZARD_ID, openPackageId: packageId, customizeBuiltin: builtinId },
+    }),
+  );
+}
+
 function onEditInWizard(packageId: string) {
   window.dispatchEvent(
     new CustomEvent("kavibay:run-runtime-widget", {
@@ -2379,7 +2520,7 @@ onMounted(async () => {
   void rescanRuntimeExtensions();
   // Bootstrap lifecycle for every catalog entry (alarms start ticking, etc.).
   for (const entry of layoutDoc.catalog) {
-    runExtensionHook(getExtension(entry.typeId), "onCreate", entry.instanceId);
+    runExtensionHook(getInstanceExtension(entry.typeId), "onCreate", entry.instanceId);
   }
   // Same moment, same reason: the catalog is loaded and complete here, which is
   // the only point where "this instance no longer exists" can be said safely.
@@ -2457,6 +2598,8 @@ onMounted(async () => {
       onPeekHotkey(event.payload?.active === true, event.payload?.revealed === true);
     },
   );
+  // Rust parks hotkeys until now: emitted earlier, they would reach no listener.
+  void invoke("cockpit_host_ready").catch(console.error);
   // Native gap click ("Hide on outside click"). The same click already went to the app
   // below — this only tears down the cockpit session.
   unlistenOutsideClick = await listen("cockpit:outside-click", () => {
@@ -2465,7 +2608,7 @@ onMounted(async () => {
   // A widget window cannot reach the desk: Rust has already revealed this
   // window, and the request goes down the path the card's own event takes.
   unlistenWidgetWindow = await Promise.all([
-    listen<{ typeId?: string; openPackageId?: string }>("widget-window:run", (event) => {
+    listen<{ typeId?: string; openPackageId?: string; customizeBuiltin?: string }>("widget-window:run", (event) => {
       window.dispatchEvent(
         new CustomEvent("kavibay:run-runtime-widget", { detail: event.payload }),
       );
@@ -2649,7 +2792,7 @@ async function kavibayRemoveWidget(
     if (frontInstanceId.value === instanceId) frontInstanceId.value = null;
     releasePeekKept(instanceId);
     if (wasMounted && !disposed && catalogEntry && !defFor(catalogEntry.typeId)?.keepAliveWhenHidden) {
-      runExtensionHook(getExtension(catalogEntry.typeId), "onSuspend", instanceId);
+      runExtensionHook(getInstanceExtension(catalogEntry.typeId), "onSuspend", instanceId);
     }
     if (disposed && catalogEntry) {
       runExtensionHook(getExtension(catalogEntry.typeId), "onDispose", instanceId);
@@ -2704,6 +2847,7 @@ function onResizeInstance(
   if (!instance) return;
   if (resizeStartInstanceId !== instanceId || !resizeStartOffset) {
     beginLayoutGesture();
+    gestureTarget.value = instanceId;
     resizeStartOffset = { ...instance.offset };
     resizeStartInstanceId = instanceId;
   }
@@ -2766,7 +2910,8 @@ function onResizeInstance(
   }
   instance.offset = nextOffset;
   ensureInstanceOnScreen(instance);
-  persist();
+  // Persisted once in onResizeInstanceEnd: serializing the whole layout into
+  // localStorage on every pointermove made resizing stutter.
 }
 
 /** After a widget resize gesture, refresh click-through regions. */
@@ -2774,7 +2919,9 @@ function onResizeInstanceEnd() {
   const resizedId = resizeStartInstanceId;
   resizeStartOffset = null;
   resizeStartInstanceId = null;
+  gestureTarget.value = null;
   endLayoutGesture();
+  persist();
   void nextTick(recoverLayoutIntoViewport);
   scheduleRegionSync();
   if (resizedId) {
@@ -2811,6 +2958,7 @@ function onResizePalette(payload: {
 }) {
   if (!paletteResizeStart) {
     beginLayoutGesture();
+    gestureTarget.value = "palette";
     paletteResizeStart = { x: palettePos.x, y: palettePos.y };
   }
 
@@ -2849,14 +2997,16 @@ function onResizePalette(payload: {
       };
     }
   }
-  persist();
+  // Persisted once in onResizePaletteEnd, not per pointermove.
   scheduleRegionSync();
 }
 
 /** Clear palette resize gesture baseline. */
 function onResizePaletteEnd() {
   paletteResizeStart = null;
+  gestureTarget.value = null;
   endLayoutGesture();
+  persist();
   void nextTick(recoverLayoutIntoViewport);
   scheduleRegionSync();
 }
@@ -3052,7 +3202,7 @@ function onAddType(
   reloadInstances();
   const live = instances.find((row) => row.instanceId === created.instanceId);
   if (live) ensureInstanceOnScreen(live);
-  runExtensionHook(getExtension(typeId), "onCreate", created.instanceId);
+  runExtensionHook(getInstanceExtension(typeId), "onCreate", created.instanceId);
   persist();
   onboarding.notifyWidgetAdded(typeId);
   scheduleRegionSync();
@@ -3315,7 +3465,7 @@ function kavibayPlaceOnActiveDesk(instanceId: string) {
   const placed = instances.find((row) => row.instanceId === instanceId);
   if (placed && isMountedInstance(placed)) {
     ensureInstanceOnScreen(placed);
-    runExtensionHook(getExtension(catalogEntry.typeId), "onResume", instanceId);
+    runExtensionHook(getInstanceExtension(catalogEntry.typeId), "onResume", instanceId);
   }
   persist();
   scheduleRegionSync();
@@ -3436,7 +3586,7 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
       v-show="!settingsOpen && paletteVisible"
       ref="paletteAnchorEl"
       class="palette-anchor"
-      :class="{ 'palette-anchor--front': paletteFront }"
+      :class="{ 'palette-anchor--front': paletteFront, 'surface-gesture': inGesture('palette') }"
       :style="paletteStyle()"
       @pointerdown.capture="raisePalette"
       @pointermove="onPointerMove"
@@ -3456,6 +3606,7 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
       :class="{
         'widget-anchor--focused': focusedInstanceId === instance.instanceId,
         'widget-anchor--front': frontInstanceId === instance.instanceId,
+        'surface-gesture': inGesture(instance.instanceId),
       }"
       :style="widgetStyle(instance)"
       v-show="!settingsOpen && visibleMountedInstances.some((visible) => visible.instanceId === instance.instanceId)"
@@ -3486,6 +3637,9 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
           @duplicate="onDuplicate(instance.instanceId)"
           @about="onAbout(instance)"
           @edit-in-wizard="onEditInWizard($event)"
+          @reset-to-original="onResetToOriginal($event)"
+          @customize="onCustomizeBuiltin(instance.typeId)"
+          @update-from-original="onUpdateFromOriginal"
           @toggle-pin="onTogglePin(instance.instanceId)"
           @move-pointerdown="onWidgetMovePointerDown($event, instance.instanceId)"
           @hide="onHide(instance.instanceId)"
@@ -3620,5 +3774,24 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
 
 .widget-anchor:active {
   cursor: default;
+}
+
+/*
+ * Glass blur off while a surface is dragged or resized: WebView2 recomputes a
+ * moving backdrop-filter every frame. Cards set the blur inline per widget
+ * appearance, hence the property itself rather than the variable.
+ */
+.surface-gesture :deep(*) {
+  backdrop-filter: none !important;
+}
+
+/*
+ * Own GPU layer for the gesture only: the position changes every frame, and
+ * without a layer Chromium repaints the whole card each time, which costs more
+ * the larger the card is. Kept off at rest so idle cards do not hold layers.
+ */
+.widget-anchor.surface-gesture,
+.palette-anchor.surface-gesture {
+  will-change: transform;
 }
 </style>

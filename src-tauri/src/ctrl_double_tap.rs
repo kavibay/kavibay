@@ -202,6 +202,11 @@ thread_local! {
 fn feed(event: KeyEvent) {
     let tap = DETECTOR.with(|detector| detector.borrow_mut().observe(event, Instant::now()));
     if tap == Tap::Double {
+        // A dev build running beside this installed copy answers the tap
+        // instead, so one tap opens one cockpit. See `dev_presence`.
+        if crate::dev_presence::yields_to_dev_build() {
+            return;
+        }
         crate::open_timing::mark_trigger();
         toggle_cockpit_soon();
     }
@@ -259,7 +264,7 @@ mod win {
                         return;
                     }
                 };
-            println!("[shortcut] Ctrl double tap (cockpit) registered");
+            crate::shortcut_log("Ctrl double tap (cockpit) registered".into());
 
             let mut message = MSG::default();
             // Blocks; the hook is called from inside here. `.0 > 0` rather than
@@ -353,7 +358,7 @@ mod mac {
                 // Never released, so the monitor lives as long as the app. The
                 // handle's only use is `removeMonitor`, and nothing removes it.
                 std::mem::forget(monitor);
-                println!("[shortcut] Ctrl double tap (cockpit) registered");
+                crate::shortcut_log("Ctrl double tap (cockpit) registered".into());
             }
             None => eprintln!("[shortcut] Ctrl double tap unavailable: AppKit refused the monitor"),
         }

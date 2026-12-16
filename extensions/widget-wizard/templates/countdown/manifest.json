@@ -1,0 +1,28 @@
+{
+  "id": "countdown",
+  "name": "Countdown",
+  "version": "1.0.0",
+  "description": "Days left until a date you choose.",
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": {
+      "x": 0,
+      "y": 0
+    },
+    "defaultSize": {
+      "w": 240,
+      "h": 160
+    },
+    "appearance": {
+      "background": "#1f3fb8",
+      "accent": "#e8c35a",
+      "opacity": 1,
+      "blur": 0,
+      "editable": true
+    }
+  },
+  "commands": [],
+  "permissions": [
+    "storage.instance"
+  ]
+}

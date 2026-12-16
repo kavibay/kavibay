@@ -66,7 +66,7 @@ export interface HostExtensionRef {
   openIn?: "panel";
   /** Card is drawn on an opaque ground rather than the shared glass. */
   opaque: boolean;
-  /** The card's own surface, from the manifest's `ui.appearance`. Bundled widgets only. */
+  /** The card's own surface, from the manifest's `ui.appearance`. */
   appearance?: WidgetAppearance;
   /** `ui.appearance.editable`: each instance may change it in its settings. */
   appearanceEditable?: boolean;
@@ -81,6 +81,22 @@ export interface HostExtensionRef {
   grantedPermissions?: string[];
   /** Resolved icon URL for palette / Widgets list (missing → generic mark). */
   iconUrl?: string;
+  /** Runtime: the built-in this package was copied from (`basedOn`). */
+  basedOn?: BasedOn;
+  /**
+   * Set when this ref is standing in for a built-in: the catalog id the cards
+   * carry (`typeId`). `id` stays the package's own, because storage, grants
+   * and the frame are all keyed by it.
+   */
+  replacesBuiltin?: string;
+}
+
+/** Where a customized copy of a built-in came from (manifest `basedOn`). */
+export interface BasedOn {
+  /** Catalog id of the built-in widget, e.g. `clock`. */
+  builtin: string;
+  /** The built-in's manifest version when the copy was made. */
+  version: string;
 }
 
 /** One row from `runtime_extensions_scan` (camelCase JSON). */
@@ -139,6 +155,10 @@ export interface ScannedRuntimeExtension {
   openIn?: "panel" | null;
   /** `ui.defaultScale` from the manifest, when it declares one. */
   defaultScale?: number;
+  /** `ui.appearance` as written; normalized where it becomes a widget def. */
+  appearance?: unknown;
+  /** `basedOn` from the manifest: the built-in this package was copied from. */
+  basedOn?: BasedOn | null;
   status: "ready" | "error" | string;
   error?: string | null;
 }
@@ -196,6 +216,8 @@ export interface RuntimeManifest {
   permissions: string[];
   /** Optional backend descriptor; sidecars are not enableable in P1. */
   backend?: unknown;
+  /** The built-in this package was copied from; grants nothing by itself. */
+  basedOn?: BasedOn;
 }
 
 /** Successful pure validation of a runtime manifest. */

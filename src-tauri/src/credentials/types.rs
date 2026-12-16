@@ -182,6 +182,20 @@ pub enum Injection {
         name: &'static str,
         value: &'static str,
     },
+    /// HTTP Basic auth (`Authorization: Basic base64(user:password)`). Jira
+    /// Cloud takes the account email as user and an API token as password; a
+    /// `Header` template cannot do the base64 step.
+    Basic {
+        user: &'static str,
+        password: &'static str,
+    },
+    /// A named header that is sent only when every field it names has a
+    /// value. For the generic web source, where most URLs need no auth at all
+    /// and an empty `Authorization` would be worse than none.
+    OptionalHeader {
+        name: &'static str,
+        value: &'static str,
+    },
 }
 
 impl Injection {
@@ -194,6 +208,8 @@ impl Injection {
                 extra_headers: _,
             } => vec![*value],
             Injection::Header { value, .. } => vec![*value],
+            Injection::Basic { user, password } => vec![*user, *password],
+            Injection::OptionalHeader { value, .. } => vec![*value],
         }
     }
 }

@@ -17,6 +17,12 @@ import type { ApprovedGrant } from "../extension-host/widgetPackage";
 import PermissionRequest from "../extension-host/ui/PermissionRequest.vue";
 import PaletteWidgetIcon from "../palette/PaletteWidgetIcon.vue";
 import { revealInFileManager } from "../palette/fileSearch";
+import { getExtension } from "../extensions/registry";
+import {
+  isReplaceableBuiltin,
+  overrideBlocker,
+  overriddenBuiltins,
+} from "../runtime/builtinOverride";
 import {
   listCredentials,
   listCredentialTypes,
@@ -31,7 +37,7 @@ const { developerExtensionsEnabled } = useDeveloperPrefs();
 const settings = useSettingsModal();
 /** Package awaiting a second click to confirm deletion. */
 const pendingDelete = ref<string | null>(null);
-const { scanned, installs, rescan, setEnabled } = useRuntimeExtensions();
+const { scanned, installs, rescan, setEnabled, setOverride } = useRuntimeExtensions();
 
 const rootPath = ref<string>("");
 const rootError = ref<string | null>(null);
@@ -307,6 +313,38 @@ async function onDelete(id: string) {
   }
 }
 
+/**
+ * The built-in a customized copy came from, when it can stand in for it:
+ * the built-in exists, is a widget and is not one core drives by id.
+ */
+function overrideTarget(ext: ScannedRuntimeExtension): { id: string; title: string } | null {
+  const builtin = ext.basedOn?.builtin;
+  if (!builtin || !isReplaceableBuiltin(builtin)) return null;
+  const extension = getExtension(builtin);
+  if (!extension?.isWidget) return null;
+  return { id: builtin, title: extension.title };
+}
+
+/** Whether this package is the one shown in place of its built-in right now. */
+function standsIn(ext: ScannedRuntimeExtension): boolean {
+  const builtin = ext.basedOn?.builtin;
+  return builtin !== undefined && overriddenBuiltins.value.get(builtin) === ext.id;
+}
+
+/**
+ * Show this copy instead of its built-in, or reset the built-in to the
+ * original. Reset keeps the package; nothing is deleted either way.
+ */
+async function onToggleOverride(ext: ScannedRuntimeExtension) {
+  const target = overrideTarget(ext);
+  if (!target) return;
+  try {
+    await setOverride(target.id, standsIn(ext) ? null : ext.id);
+  } catch (error) {
+    console.error("[kavibay] changing a built-in override failed:", error);
+  }
+}
+
 /** Disable a package without deleting files. */
 async function onDisable(id: string) {
   try {
@@ -408,6 +446,33 @@ watch(developerExtensionsEnabled, async () => {
         <p v-if="ext.status !== 'ready'" class="runtime-ext-alert runtime-ext-alert--error">
           Could not load{{ ext.error ? `: ${ext.error}` : "." }}
         </p>
+
+        <div
+          v-if="ext.status === 'ready' && overrideTarget(ext)"
+          class="runtime-ext-alert"
+        >
+          <span v-if="standsIn(ext)">
+            Shown instead of the built-in {{ overrideTarget(ext)!.title }}.
+          </span>
+          <span v-else-if="overrideBlocker(ext)">
+            Customized copy of {{ overrideTarget(ext)!.title }}. {{ overrideBlocker(ext) }}
+          </span>
+          <span v-else-if="isEnabled(ext.id)">
+            Customized copy of {{ overrideTarget(ext)!.title }}.
+          </span>
+          <span v-else>
+            Customized copy of {{ overrideTarget(ext)!.title }}. Turn it on to use it
+            instead of the original.
+          </span>
+          <button
+            v-if="isEnabled(ext.id) && (standsIn(ext) || !overrideBlocker(ext))"
+            type="button"
+            class="runtime-ext-btn"
+            @click="onToggleOverride(ext)"
+          >
+            {{ standsIn(ext) ? "Reset to original" : "Use instead of original" }}
+          </button>
+        </div>
 
         <div
           v-if="needsReview(ext.id) && pendingConsent !== ext.id"

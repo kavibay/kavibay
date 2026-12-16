@@ -24,6 +24,11 @@ pub const DEEPSEEK_API: &str = "deepseekApi";
 pub const OPENROUTER_API: &str = "openrouterApi";
 pub const GOOGLE_CALENDAR_OAUTH2: &str = "googleCalendarOAuth2";
 pub const TADO_OAUTH2: &str = "tadoOAuth2";
+pub const HOME_ASSISTANT_API: &str = "homeAssistantApi";
+pub const WEB_SOURCE: &str = "webSource";
+pub const GMAIL_OAUTH2: &str = "gmailOAuth2";
+pub const TODOIST_API: &str = "todoistApi";
+pub const JIRA_API: &str = "jiraApi";
 /// GitHub personal access token (single secret field).
 const GITHUB: CredentialTypeDef = CredentialTypeDef {
     id: GITHUB_PAT,
@@ -571,6 +576,217 @@ const TADO: CredentialTypeDef = CredentialTypeDef {
     instance_url_field: None,
 };
 
+/// Home Assistant: instance URL + long-lived access token. Usually a LAN
+/// address over plain HTTP (`http://homeassistant.local:8123`), which the
+/// broker allows only because the host comes from this credential.
+const HOME_ASSISTANT: CredentialTypeDef = CredentialTypeDef {
+    id: HOME_ASSISTANT_API,
+    display_name: "Home Assistant",
+    description: "Your Home Assistant address and a long-lived access token. One connection covers every entity it knows.",
+    docs_url: Some("https://developers.home-assistant.io/docs/auth_api/#long-lived-access-token"),
+    fields: &[
+        FieldDef {
+            key: "origin",
+            label: "Home Assistant URL",
+            kind: FieldKind::Text,
+            required: true,
+            placeholder: Some("http://homeassistant.local:8123"),
+            help: Some(
+                "The address you open Home Assistant at, without /api. A LAN address over http works; Nabu Casa remote URLs work too.",
+            ),
+        },
+        FieldDef {
+            key: "token",
+            label: "Long-lived access token",
+            kind: FieldKind::Password,
+            required: true,
+            placeholder: None,
+            help: Some("Your profile in Home Assistant → Security → Long-lived access tokens → Create token."),
+        },
+    ],
+    auth: AuthKind::Static,
+    inject: Injection::Bearer {
+        value: "{{token}}",
+        extra_headers: &[],
+    },
+    test: Some(TestRequest {
+        url: "{{origin}}/api/",
+        headers: &[],
+        success: "Token accepted by Home Assistant.",
+        body: None,
+    }),
+    instance_url_field: Some("origin"),
+};
+
+/// Generic web source: any JSON API or RSS/Atom feed the person points at,
+/// without a dedicated connector. One connection per site; the widget picks
+/// the path. Auth is optional and sent verbatim as `Authorization`.
+const WEB_SOURCE_DEF: CredentialTypeDef = CredentialTypeDef {
+    id: WEB_SOURCE,
+    display_name: "Web source (JSON / RSS)",
+    description: "Any JSON URL or RSS/Atom feed. Widgets read from this address only, with your optional Authorization header attached.",
+    docs_url: None,
+    fields: &[
+        FieldDef {
+            key: "origin",
+            label: "Address",
+            kind: FieldKind::Text,
+            required: true,
+            placeholder: Some("https://example.com/feed.xml"),
+            help: Some(
+                "A site, an API base or one feed. Widgets may read any path on this host. A query string (?key=…) is dropped here: let the widget add it as part of its path.",
+            ),
+        },
+        FieldDef {
+            key: "authorization",
+            label: "Authorization header (optional)",
+            kind: FieldKind::Password,
+            required: false,
+            placeholder: Some("Bearer … / Basic …"),
+            help: Some("Sent as-is as the Authorization header to this host only. Leave empty for public URLs."),
+        },
+    ],
+    auth: AuthKind::Static,
+    inject: Injection::OptionalHeader {
+        name: "Authorization",
+        value: "{{authorization}}",
+    },
+    test: Some(TestRequest {
+        url: "{{origin}}",
+        headers: &[],
+        success: "The address answered.",
+        body: None,
+    }),
+    instance_url_field: Some("origin"),
+};
+
+/// Gmail: user-registered Google Desktop client, like Calendar. `gmail.modify`
+/// covers reading, marking as read and drafting replies — not deleting.
+const GMAIL: CredentialTypeDef = CredentialTypeDef {
+    id: GMAIL_OAUTH2,
+    display_name: "Gmail",
+    description: "Your own Google Cloud OAuth Desktop client with the Gmail API, then sign in to connect the mailbox.",
+    docs_url: Some("https://console.cloud.google.com/apis/credentials"),
+    fields: &[
+        FieldDef {
+            key: "clientId",
+            label: "Client ID",
+            kind: FieldKind::Text,
+            required: true,
+            placeholder: Some("…apps.googleusercontent.com"),
+            help: Some(
+                "A Desktop app client, with the Gmail API enabled and your account added as a test user. The Calendar client works too once the Gmail API is enabled in its project. While its publishing status is Testing, Google ends the sign-in after 7 days.",
+            ),
+        },
+        FieldDef {
+            key: "clientSecret",
+            label: "Client Secret",
+            kind: FieldKind::Password,
+            required: true,
+            placeholder: None,
+            help: Some("Encrypted for this user; never shown again after saving."),
+        },
+    ],
+    auth: AuthKind::OAuth2AuthCode(AuthCodeDef {
+        auth_url: "https://accounts.google.com/o/oauth2/v2/auth",
+        token_url: "https://oauth2.googleapis.com/token",
+        scopes: "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/userinfo.email",
+        client: ClientSource::Fields {
+            id_key: "clientId",
+            secret_key: Some("clientSecret"),
+        },
+        identity: Some(IdentityProbe {
+            url: "https://www.googleapis.com/oauth2/v2/userinfo",
+            label_pointer: "/email",
+            extras: &[],
+        }),
+        extra_auth_params: &[("access_type", "offline"), ("prompt", "consent")],
+        loopback_port: None,
+        loopback_path: None,
+        extras: AuthCodeExtras::NONE,
+    }),
+    inject: Injection::Bearer {
+        value: "{{accessToken}}",
+        extra_headers: &[],
+    },
+    test: None,
+    instance_url_field: None,
+};
+
+/// Todoist personal API token, Bearer, API v1.
+const TODOIST: CredentialTypeDef = CredentialTypeDef {
+    id: TODOIST_API,
+    display_name: "Todoist",
+    description: "Your personal Todoist API token with access to your tasks and projects.",
+    docs_url: Some("https://app.todoist.com/app/settings/integrations/developer"),
+    fields: &[FieldDef {
+        key: "token",
+        label: "API token",
+        kind: FieldKind::Password,
+        required: true,
+        placeholder: None,
+        help: Some("Todoist → Settings → Integrations → Developer → API token."),
+    }],
+    auth: AuthKind::Static,
+    inject: Injection::Bearer {
+        value: "{{token}}",
+        extra_headers: &[],
+    },
+    test: Some(TestRequest {
+        url: "https://api.todoist.com/api/v1/user",
+        headers: &[],
+        success: "Token accepted by Todoist.",
+        body: None,
+    }),
+    instance_url_field: None,
+};
+
+/// Jira Cloud: site URL + account email + API token, sent as HTTP Basic.
+const JIRA: CredentialTypeDef = CredentialTypeDef {
+    id: JIRA_API,
+    display_name: "Jira",
+    description: "Your Jira Cloud site, account email and an API token.",
+    docs_url: Some("https://id.atlassian.com/manage-profile/security/api-tokens"),
+    fields: &[
+        FieldDef {
+            key: "origin",
+            label: "Jira site",
+            kind: FieldKind::Text,
+            required: true,
+            placeholder: Some("https://your-team.atlassian.net"),
+            help: Some("The address of your Jira Cloud site."),
+        },
+        FieldDef {
+            key: "email",
+            label: "Account email",
+            kind: FieldKind::Text,
+            required: true,
+            placeholder: Some("you@example.com"),
+            help: Some("The email you sign in to Atlassian with."),
+        },
+        FieldDef {
+            key: "apiToken",
+            label: "API token",
+            kind: FieldKind::Password,
+            required: true,
+            placeholder: None,
+            help: Some("id.atlassian.com → Security → API tokens → Create API token (a classic token without scopes)."),
+        },
+    ],
+    auth: AuthKind::Static,
+    inject: Injection::Basic {
+        user: "{{email}}",
+        password: "{{apiToken}}",
+    },
+    test: Some(TestRequest {
+        url: "{{origin}}/rest/api/3/myself",
+        headers: &[("Accept", "application/json")],
+        success: "Token accepted by Jira.",
+        body: None,
+    }),
+    instance_url_field: Some("origin"),
+};
+
 /// Every known credential type, in display order.
 pub const ALL: &[CredentialTypeDef] = &[
     GITHUB,
@@ -588,6 +804,11 @@ pub const ALL: &[CredentialTypeDef] = &[
     OPENROUTER,
     GOOGLE_CALENDAR,
     TADO,
+    HOME_ASSISTANT,
+    WEB_SOURCE_DEF,
+    GMAIL,
+    TODOIST,
+    JIRA,
 ];
 
 /// Looks up a type definition by id.
@@ -720,9 +941,7 @@ mod tests {
                 assert_eq!(name, "Authorization");
                 assert_eq!(value, "{{apiKey}}");
             }
-            Injection::Bearer { .. } => {
-                panic!("Linear personal API keys reject the Bearer prefix")
-            }
+            _ => panic!("Linear personal API keys reject the Bearer prefix"),
         }
         let test = require(LINEAR_API)
             .unwrap()
@@ -745,9 +964,7 @@ mod tests {
                 assert_eq!(value, "{{token}}");
                 assert_eq!(extra_headers, &[("Notion-Version", "2022-06-28")]);
             }
-            Injection::Header { .. } => {
-                panic!("Notion is Bearer plus Notion-Version, not a custom header or query")
-            }
+            _ => panic!("Notion is Bearer plus Notion-Version, not a custom header or query"),
         }
         let test = require(NOTION_API)
             .unwrap()
@@ -767,9 +984,7 @@ mod tests {
                 assert_eq!(name, "X-N8N-API-KEY");
                 assert_eq!(value, "{{apiKey}}");
             }
-            Injection::Bearer { .. } => {
-                panic!("n8n rejects Bearer and does not put the key in the query")
-            }
+            _ => panic!("n8n rejects Bearer and does not put the key in the query"),
         }
         let def = require(N8N_API).unwrap();
         assert_eq!(def.instance_url_field, Some("origin"));
@@ -818,9 +1033,7 @@ mod tests {
                 value,
                 extra_headers: _,
             } => assert_eq!(value, "{{accessToken}}"),
-            Injection::Header { .. } => {
-                panic!("Spotify Web API is Bearer")
-            }
+            _ => panic!("Spotify Web API is Bearer"),
         }
         assert!(
             def.test.is_none(),
@@ -883,11 +1096,39 @@ mod tests {
                 value,
                 extra_headers: _,
             } => assert_eq!(value, "{{accessToken}}"),
-            Injection::Header { .. } => {
-                panic!("the Google Health API is Bearer")
-            }
+            _ => panic!("the Google Health API is Bearer"),
         }
         assert!(def.test.is_none());
+    }
+
+    /// Self-hosted and per-site types keep the host in the credential, so the
+    /// broker can match requests against it (`HostRule::FromCredential`).
+    #[test]
+    fn instance_url_types_declare_origin() {
+        for id in [HOME_ASSISTANT_API, WEB_SOURCE, JIRA_API] {
+            let def = require(id).unwrap();
+            assert_eq!(def.instance_url_field, Some("origin"), "{id}");
+            assert!(
+                def.field("origin").is_some_and(|field| field.required),
+                "{id}"
+            );
+        }
+    }
+
+    /// Jira Cloud wants Basic email:token; the web source sends auth only
+    /// when the person typed one.
+    #[test]
+    fn jira_is_basic_and_web_source_auth_is_optional() {
+        match require(JIRA_API).unwrap().inject {
+            Injection::Basic { user, password } => {
+                assert_eq!(user, "{{email}}");
+                assert_eq!(password, "{{apiToken}}");
+            }
+            _ => panic!("Jira Cloud API tokens are HTTP Basic"),
+        }
+        let web = require(WEB_SOURCE).unwrap();
+        assert!(matches!(web.inject, Injection::OptionalHeader { .. }));
+        assert!(!web.field("authorization").unwrap().required);
     }
 
     #[test]

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useAppearance } from "../settings/useAppearance";
-import { MAX_WIDGET_BLUR, MAX_WIDGET_RADIUS, type WidgetAppearance } from "./widgetAppearance";
+import {
+  MAX_WIDGET_BLUR,
+  MAX_WIDGET_RADIUS,
+  WIDGET_PALETTE,
+  type WidgetAppearance,
+  type WidgetTone,
+} from "./widgetAppearance";
 
 /**
  * The host's Appearance section in a widget's settings, shown when the
@@ -42,6 +48,14 @@ function set<K extends keyof WidgetAppearance>(key: K, value: WidgetAppearance[K
   emit("update", { [key]: value });
 }
 
+/**
+ * A tone is one choice, so it goes out as one patch: colour, accent and the
+ * solid surface that makes it read as a colour rather than a tint.
+ */
+function pickTone(tone: WidgetTone) {
+  emit("update", { background: tone.background, accent: tone.accent, opacity: 1, blur: 0 });
+}
+
 function onNumber(key: "opacity" | "blur" | "radius", event: Event, scale = 1) {
   set(key, Number((event.target as HTMLInputElement).value) / scale);
 }
@@ -55,6 +69,24 @@ function onNumber(key: "opacity" | "blur" | "radius", event: Event, scale = 1) {
         Reset
       </button>
     </header>
+
+    <div class="field">
+      <span class="label">Colour</span>
+      <div class="tones" role="radiogroup" aria-label="Colour">
+        <button
+          v-for="tone in WIDGET_PALETTE"
+          :key="tone.id"
+          type="button"
+          role="radio"
+          class="tone"
+          :class="{ 'tone--active': effective.background === tone.background }"
+          :aria-checked="effective.background === tone.background"
+          :title="tone.name"
+          :style="{ '--tone-bg': tone.background, '--tone-accent': tone.accent }"
+          @click="pickTone(tone)"
+        />
+      </div>
+    </div>
 
     <label class="field field--row">
       <span class="label">Background</span>
@@ -182,6 +214,44 @@ function onNumber(key: "opacity" | "blur" | "radius", event: Event, scale = 1) {
 .value {
   font-weight: 400;
   color: rgba(var(--fg-rgb), 0.6);
+}
+
+.tones {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+/* A swatch shows the pair it sets: the colour, and its accent as a dot. */
+.tone {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid rgba(var(--fg-rgb), 0.18);
+  border-radius: 8px;
+  background: var(--tone-bg);
+  cursor: pointer;
+}
+
+.tone::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tone-accent);
+}
+
+.tone--active {
+  outline: 2px solid rgba(var(--fg-rgb), 0.85);
+  outline-offset: 1px;
+}
+
+.tone:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.9);
+  outline-offset: 1px;
 }
 
 .color {
