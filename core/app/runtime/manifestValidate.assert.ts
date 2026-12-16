@@ -282,4 +282,34 @@ for (const [value, expected] of [["panel", "panel"], ["window", undefined], [tru
   }
 }
 
+// --- basedOn: where a customized copy of a built-in came from ---
+// Mirrors `based_on_is_carried` / `malformed_based_on_is_rejected` in Rust.
+{
+  const r = validateRuntimeManifest(
+    "demo",
+    baseManifest({ basedOn: { builtin: "clock", version: "1.0.0" } }),
+  );
+  assert(r.ok === true, "valid basedOn passes");
+  if (r.ok) {
+    assert(r.manifest.basedOn?.builtin === "clock", "basedOn.builtin carried");
+    assert(r.manifest.basedOn?.version === "1.0.0", "basedOn.version carried");
+  }
+  const plain = validateRuntimeManifest("demo", baseManifest());
+  assert(plain.ok === true && plain.manifest.basedOn === undefined, "no basedOn → none");
+
+  for (const bad of [
+    "clock",
+    { builtin: "clock" },
+    { builtin: "../clock", version: "1.0.0" },
+    { builtin: "clock", version: "" },
+    { builtin: "clock", version: "1.0.0", grant: true },
+  ]) {
+    const rejected = validateRuntimeManifest("demo", baseManifest({ basedOn: bad }));
+    assert(
+      rejected.ok === false && rejected.error === "invalid_based_on",
+      `malformed basedOn rejected: ${JSON.stringify(bad)}`,
+    );
+  }
+}
+
 console.log("manifestValidate.assert.ts: ok");

@@ -48,6 +48,12 @@ const emit = defineEmits<{
   about: [];
   /** Reopen this widget's package in the Wizard; carries the package id. */
   "edit-in-wizard": [packageId: string];
+  /** Show the built-in again instead of this copy; carries the built-in's id. */
+  "reset-to-original": [builtinId: string];
+  /** Rebuild this built-in in the Wizard as an editable copy. */
+  customize: [];
+  /** Bring the original's newer changes into this copy: built-in id, package id. */
+  "update-from-original": [builtinId: string, packageId: string];
   hide: [];
   "move-to-panel": [];
   remove: [mode: "desk" | "everywhere"];
@@ -363,7 +369,13 @@ onBeforeUnmount(() => stopShareMove?.());
     </template>
     <template v-if="hasSettings" #settings>
       <component v-if="def.settingsComponent" :is="def.settingsComponent" />
-      <CockpitWidgetSettings v-else-if="contractSettingsId" :definition-id="contractSettingsId" />
+      <ScopedInstanceId
+        v-else-if="contractSettingsId"
+        :id="copyStateInstanceId(def, instance.instanceId)"
+        :key="copyStateInstanceId(def, instance.instanceId)"
+      >
+        <CockpitWidgetSettings :definition-id="contractSettingsId" />
+      </ScopedInstanceId>
       <div v-if="instance.chat" class="chat-grant">
         <span>Chat sends this widget's data to {{ instance.chat.model }}.</span>
         <button type="button" @click="$emit('update:chat', null)">Revoke</button>
@@ -382,6 +394,28 @@ onBeforeUnmount(() => stopShareMove?.());
 </template>
 
 <style scoped>
+.original-updated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  background: rgba(255, 205, 120, 0.14);
+  color: rgba(255, 205, 120, 0.95);
+}
+.original-updated-text { flex: 1 1 auto; }
+.original-updated button {
+  all: unset;
+  cursor: pointer;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(var(--fg-rgb), 0.9);
+}
+.original-updated button:hover { background: rgba(255, 255, 255, 0.16); }
 .instance-share-stage, .instance-share-card { display: contents; }
 .instance-share-stage--open {
   display: flex;

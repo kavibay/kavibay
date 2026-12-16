@@ -164,11 +164,13 @@ import {
   runDuplicateHook,
   runExtensionAction,
   runExtensionHook,
+  getInstanceExtension,
 } from "../extensions/registry";
 import {
   resolveExtension,
   useRuntimeExtensions,
 } from "../runtime/useRuntimeExtensions";
+import { overriddenBuiltins } from "../runtime/builtinOverride";
 import type { WidgetInstance } from "../host/types";
 import { CALCULATOR_WIDGET_ID, GALLERY_WIDGET_ID, WIDGET_WIZARD_ID } from "../host/builtinWidgetIds";
 import type {
@@ -213,7 +215,12 @@ const { enabledHostRefs } = useRuntimeExtensions();
 
 /** Built-in extensions plus enabled runtime packages, for every widget list. */
 const widgetCatalog = computed(() =>
-  mergePaletteCatalog(enabledExtensions.value, enabledHostRefs.value, isEnabled),
+  mergePaletteCatalog(
+    enabledExtensions.value,
+    enabledHostRefs.value,
+    isEnabled,
+    overriddenBuiltins.value,
+  ),
 );
 
 /** Resolve the same catalog icon for an existing widget row and its New row. */
@@ -945,7 +952,7 @@ const widgetSearchIndex = computed(() =>
   buildInstanceSearchIndex(
     widgetInstances ?? [],
     widgetCatalog.value,
-    (instance) => getExtension(instance.typeId)?.searchText?.(instance.instanceId) ?? "",
+    (instance) => getInstanceExtension(instance.typeId)?.searchText?.(instance.instanceId) ?? "",
     (id) => instanceDeskLabels?.(id) ?? "",
   ),
 );
@@ -1086,7 +1093,7 @@ const inlineViews = computed(() => {
   const out = new Map<string, ExtensionInlineView>();
   for (const row of results.value) {
     if (row.kind !== "widget" || row.offDesk) continue;
-    const view = getExtension(row.typeId)?.inlineView?.(row.instanceId);
+    const view = getInstanceExtension(row.typeId)?.inlineView?.(row.instanceId);
     // An extension may return null, or nothing worth a column.
     if (view && (view.value || view.label)) out.set(row.instanceId, view);
   }
@@ -1104,7 +1111,7 @@ const instanceActions = computed(() => {
   const out = new Map<string, ExtensionInstanceAction[]>();
   for (const row of results.value) {
     if (row.kind !== "widget" || row.offDesk) continue;
-    const actions = getExtension(row.typeId)?.instanceActions?.(row.instanceId);
+    const actions = getInstanceExtension(row.typeId)?.instanceActions?.(row.instanceId);
     if (actions?.length) out.set(row.instanceId, actions);
   }
   return out;
@@ -1651,7 +1658,7 @@ function showInlineWidget(target: InlineWidgetTarget, fromShortcut = false) {
     // A catalog "New" row is a fresh, palette-local instance. Let extensions
     // initialise it through the same lifecycle hook used for desk instances.
     runExtensionHook(
-      getExtension(target.typeId),
+      getInstanceExtension(target.typeId),
       "onCreate",
       inlineScratchInstanceId(target.typeId),
     );
@@ -1714,7 +1721,7 @@ async function popOutInlineWidget() {
 
   const created = addWidget?.(target.typeId, { forceNew: true });
   if (!created) return;
-  const ext = getExtension(target.typeId);
+  const ext = getInstanceExtension(target.typeId);
   // Synchronous on purpose: the new card mounts on the next tick, so the widget
   // reads the seeded state instead of the defaults it was created with.
   await runDuplicateHook(ext, target.instanceId, created);

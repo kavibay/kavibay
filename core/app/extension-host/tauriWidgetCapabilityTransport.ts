@@ -303,6 +303,14 @@ export const tauriWidgetCapabilityTransport: WidgetCapabilityTransport = {
   wizardRuntimeReadPackage: (id: string) => invoke("runtime_extensions_read_package", { id }),
   wizardRuntimeDeletePackage: (id: string) =>
     invoke("runtime_extensions_delete_package", { id }).then(() => undefined),
+  wizardRuntimeSetBuiltinOverride: (builtin: string, id: string | null) =>
+    invoke("runtime_extensions_override_set", { builtin, id }).then(() => undefined),
+  // Imported on use: it reads source text through a lazy glob, and it reaches
+  // the registry and the cockpit, which import the host.
+  wizardBuiltinStarter: async (catalogId: string, updateFrom?: string) => {
+    const { builtinCustomizeStarter } = await import("../runtime/customizeBuiltinSource");
+    return builtinCustomizeStarter(catalogId, updateFrom);
+  },
   /**
    * Pick a destination, then have Rust write the archive to it.
    *

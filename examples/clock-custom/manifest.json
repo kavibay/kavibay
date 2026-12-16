@@ -1,0 +1,14 @@
+{
+  "id": "clock-custom",
+  "name": "Clock (customized)",
+  "version": "1.0.0",
+  "description": "Hand-written copy of the built-in Clock, for trying \"Use instead of original\" and \"Reset to original\".",
+  "basedOn": { "builtin": "clock", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 866, "y": 0 },
+    "defaultSize": { "w": 200, "h": 120 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance"]
+}

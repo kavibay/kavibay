@@ -25,6 +25,8 @@ import {
 import RuntimeExtensionFrame from "../runtime/RuntimeExtensionFrame.vue";
 import { connectionEpoch } from "../settings/credentials/connections";
 import ContractPackageWidget from "../extension-host/ui/ContractPackageWidget.vue";
+import ScopedInstanceId from "./ScopedInstanceId.vue";
+import { copyStateInstanceId } from "../runtime/builtinOverride";
 import type { HostExtensionRef } from "../runtime/runtimeTypes";
 import {
   clampContentScale,
@@ -197,11 +199,13 @@ onBeforeUnmount(() => {
       }"
       :style="bodyStyle"
     >
-      <ContractPackageWidget
+      <ScopedInstanceId
         v-if="isContractPackage && def.runtimeEntryUrl"
-        :package-id="def.id"
-        :entry-url="def.runtimeEntryUrl"
-      />
+        :id="copyStateInstanceId(def, instance.instanceId)"
+        :key="copyStateInstanceId(def, instance.instanceId)"
+      >
+        <ContractPackageWidget :package-id="def.id" :entry-url="def.runtimeEntryUrl" />
+      </ScopedInstanceId>
       <RuntimeExtensionFrame
         v-else-if="isRuntime && def.runtimeEntryUrl"
         :key="connectionEpoch"

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clock</title>
+    <style>
+      html, body {
+        height: 100%;
+        margin: 0;
+        background: transparent;
+        color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif);
+        color: var(--text, rgba(255, 255, 255, 0.92));
+      }
+      .clock {
+        position: relative;
+        display: flex;
+        height: 100%;
+        box-sizing: border-box;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .clock-time {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .clock-seconds {
+        color: var(--text-faint, rgba(255, 255, 255, 0.4));
+        font-weight: 500;
+      }
+      .clock-date {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--text-muted, rgba(255, 255, 255, 0.6));
+      }
+      .gear {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-faint, rgba(255, 255, 255, 0.4));
+        font: inherit;
+        font-size: 14px;
+        line-height: 22px;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 120ms;
+      }
+      .clock:hover .gear, .gear:focus-visible { opacity: 1; }
+      .gear:hover { background: var(--fill, rgba(255, 255, 255, 0.08)); }
+      .settings {
+        position: absolute;
+        inset: 0;
+        display: none;
+        overflow: auto;
+        box-sizing: border-box;
+        padding: 8px 10px;
+        background: var(--inset-bg, rgba(0, 0, 0, 0.6));
+        font-size: 12px;
+      }
+      .settings.open { display: block; }
+      .settings label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 0 6px;
+      }
+      .settings select {
+        max-width: 60%;
+        font: inherit;
+        color: inherit;
+        background: var(--fill, rgba(255, 255, 255, 0.08));
+        border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+        border-radius: 6px;
+      }
+      .settings .done {
+        font: inherit;
+        color: inherit;
+        padding: 2px 10px;
+        cursor: pointer;
+        background: var(--fill, rgba(255, 255, 255, 0.08));
+        border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="clock">
+      <p class="clock-time" id="time"></p>
+      <p class="clock-date" id="date"></p>
+      <button type="button" class="gear" id="gear" aria-label="Settings" title="Settings">⚙</button>
+      <div class="settings" id="settings" role="dialog" aria-label="Clock settings">
+        <label>Language
+          <select id="locale">
+            <option value="de-DE">Deutsch</option>
+            <option value="en-US">English</option>
+          </select>
+        </label>
+        <label>12-hour clock <input type="checkbox" id="hour12" /></label>
+        <label>Show seconds <input type="checkbox" id="showSeconds" /></label>
+        <label>Date style
+          <select id="dateStyle">
+            <option value="long">Long</option>
+            <option value="short">Short</option>
+            <option value="none">No date</option>
+          </select>
+        </label>
+        <label>Timezone
+          <select id="timeZone">
+            <option value="system">System</option>
+            <option value="Europe/Berlin">Berlin</option>
+            <option value="Europe/London">London</option>
+            <option value="Europe/Paris">Paris</option>
+            <option value="UTC">UTC</option>
+            <option value="America/New_York">New York</option>
+            <option value="America/Chicago">Chicago</option>
+            <option value="America/Denver">Denver</option>
+            <option value="America/Los_Angeles">Los Angeles</option>
+            <option value="America/Sao_Paulo">São Paulo</option>
+            <option value="Asia/Tokyo">Tokyo</option>
+            <option value="Asia/Shanghai">Shanghai</option>
+            <option value="Asia/Kolkata">Kolkata</option>
+            <option value="Australia/Sydney">Sydney</option>
+            <option value="Pacific/Auckland">Auckland</option>
+          </select>
+        </label>
+        <button type="button" class="done" id="done">Done</button>
+      </div>
+    </div>
+
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -499,6 +499,34 @@ console.log("paletteResults.assert: ok");
   assert(mergePaletteCatalog([], [], () => true).length === 0, "empty in, empty out");
 }
 
+// A customized copy standing in for a built-in: one row, under the built-in's
+// id (new cards follow a later reset), with the copy's name; the copy gets no
+// second row of its own.
+{
+  const builtin = [
+    { id: "clock", title: "Clock", actions: [{ id: "a" } as never] },
+    { id: "todo", title: "Todo" },
+  ];
+  const runtime = [
+    { id: "my-clock", title: "My Clock", iconUrl: "x.svg" },
+    { id: "water-tracker", title: "Water Tracker" },
+  ];
+  const merged = mergePaletteCatalog(
+    builtin,
+    runtime,
+    () => true,
+    new Map([["clock", "my-clock"]]),
+  );
+  assert(
+    JSON.stringify(merged.map((entry) => entry.id)) ===
+      JSON.stringify(["clock", "todo", "water-tracker"]),
+    "the stand-in keeps the built-in's row and loses its own",
+  );
+  assert(merged[0].title === "My Clock", "the row shows the copy's name");
+  assert(merged[0].iconUrl === "x.svg", "and the copy's icon");
+  assert(merged[0].actions === undefined, "the built-in's palette actions are dropped");
+}
+
 console.log("paletteResults.assert.ts: merge ok");
 
 // --- the name you typed wins over a foreign keyword --------------------

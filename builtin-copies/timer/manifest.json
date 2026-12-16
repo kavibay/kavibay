@@ -1,0 +1,14 @@
+{
+  "id": "timer-custom",
+  "name": "Timer (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Timer. Change it in the Wizard.",
+  "basedOn": { "builtin": "timer", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 720, "y": -70 },
+    "defaultSize": { "w": 200, "h": 160 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance"]
+}

@@ -30,6 +30,13 @@ export interface WidgetFocusRequestDetail {
    * only the focus event names that card.
    */
   openPackageId?: string;
+  /**
+   * The built-in (catalog id) whose "Customize…" opened this card — again
+   * only for the Wizard, which starts a new project rebuilding it. Together
+   * with `openPackageId` it means "Update in Wizard": open that copy and bring
+   * the original's newer changes into it.
+   */
+  customizeBuiltin?: string;
 }
 
 /**

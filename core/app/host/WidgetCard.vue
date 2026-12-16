@@ -1284,6 +1284,30 @@ watch(
           </svg>
           About
         </button>
+        <button
+          v-if="canCustomize"
+          type="button"
+          role="menuitem"
+          class="widget-menu-tool widget-menu-tool--labeled"
+          aria-label="Customize"
+          @click="onCustomize"
+        >
+          <SparklesIcon class="widget-menu-tool-icon" :size="16" />
+          Customize…
+        </button>
+        <button
+          v-if="canResetToOriginal"
+          type="button"
+          role="menuitem"
+          class="widget-menu-tool widget-menu-tool--labeled"
+          aria-label="Reset to original"
+          @click="onResetToOriginal"
+        >
+          <IconBase class="widget-menu-tool-icon" :size="16">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" />
+          </IconBase>
+          Reset to original
+        </button>
       </div>
       <!-- Placed on several desks: take it off this one vs delete it for good. -->
       <template v-if="removeChoiceOpen && multiDeskRemove">

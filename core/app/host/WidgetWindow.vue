@@ -33,7 +33,7 @@ provide("widgetSurface", "desk" satisfies WidgetSurface);
  * The first one, from the URL, is there only when the window was just created.
  */
 let viewMounted = false;
-let pending: WidgetWindowRequest | null = initialRequest();
+let pending: WidgetWindowRequest | null = null;
 
 function initialRequest(): WidgetWindowRequest {
   const raw = new URLSearchParams(location.search).get("request");
@@ -53,7 +53,7 @@ function flush() {
   if (request.action) {
     void extension?.actionHandlers[request.action]?.({ instanceId: "", args: request.args ?? {} });
   } else {
-    focusWidget(request.openPackageId);
+    focusWidget(request.openPackageId, request.customizeBuiltin);
   }
 }
 
@@ -63,17 +63,24 @@ provide("kavibayWidgetViewMounted", (id: string) => {
   flush();
 });
 
-function focusWidget(openPackageId?: string) {
+function focusWidget(openPackageId?: string, customizeBuiltin?: string) {
   window.dispatchEvent(new CustomEvent(WIDGET_FOCUS_EVENT, {
-    detail: { instanceId, surface: "desk" satisfies WidgetSurface, ...(openPackageId ? { openPackageId } : {}) },
+    detail: {
+      instanceId,
+      surface: "desk" satisfies WidgetSurface,
+      ...(openPackageId ? { openPackageId } : {}),
+      ...(customizeBuiltin ? { customizeBuiltin } : {}),
+    },
   }));
 }
 
 /** The widget opening itself (a new project) or another widget (onto the desk). */
 function onRunRuntimeWidget(event: Event) {
-  const detail = (event as CustomEvent<{ typeId?: string; openPackageId?: string }>).detail;
+  const detail = (
+    event as CustomEvent<{ typeId?: string; openPackageId?: string; customizeBuiltin?: string }>
+  ).detail;
   if (!detail?.typeId) return;
-  if (detail.typeId === props.typeId) focusWidget(detail.openPackageId);
+  if (detail.typeId === props.typeId) focusWidget(detail.openPackageId, detail.customizeBuiltin);
   else void invoke("widget_window_run", { detail }).catch(console.error);
 }
 

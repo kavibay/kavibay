@@ -2684,6 +2684,9 @@ function thumbSrc(image: WizardAttachment): string {
 
 async function newConversation() {
   await save(session.value);
+  // A "Customize…" context belongs to the project it was made for.
+  pendingBuiltinContext.value = null;
+  customizeMode.value = null;
   start();
   draftConflict.value = null;
   savedApiText.value = null;
@@ -2731,6 +2734,16 @@ function onFocusRequest(event: Event): void {
   scrollDown();
   const openPackageId = (event as CustomEvent<WidgetFocusRequestDetail>).detail
     ?.openPackageId;
+  const customizeBuiltin = (event as CustomEvent<WidgetFocusRequestDetail>).detail
+    ?.customizeBuiltin;
+  if (customizeBuiltin && openPackageId) {
+    void startUpdatingCopy(openPackageId, customizeBuiltin);
+    return;
+  }
+  if (customizeBuiltin) {
+    void startCustomizing(customizeBuiltin);
+    return;
+  }
   if (openPackageId) {
     /**
      * A widget's own card sent us here through its "Edit in Wizard" menu item.
@@ -2843,6 +2856,14 @@ async function onNameChanged() {
 
 // --- the conversation ------------------------------------------------------
 
+/** Append the pending "Customize…" context to a turn, once. */
+function withBuiltinContext(content: string): string {
+  const context = pendingBuiltinContext.value;
+  if (!context) return content;
+  pendingBuiltinContext.value = null;
+  return `${content}\n\n${context}`;
+}
+
 async function send() {
   if (!canSend.value) return;
   syncComposerDraft();
@@ -2887,12 +2908,14 @@ async function send() {
      * overwritten by the next reply. That made the manifest editor a trap: it
      * wrote to disk, the preview updated, and the next sentence undid it.
      */
-    content: turnForPackage(pointAndPromptRequest(request, elements).trim(), id, {
-      scope: scope.value,
-      currentFiles: session.value.draftFiles ?? undefined,
-      knownFiles: session.value.knownFiles,
-      samples: session.value.samples,
-    }),
+    content: withBuiltinContext(
+      turnForPackage(pointAndPromptRequest(request, elements).trim(), id, {
+        scope: scope.value,
+        currentFiles: session.value.draftFiles ?? undefined,
+        knownFiles: session.value.knownFiles,
+        samples: session.value.samples,
+      }),
+    ),
     ...(images.length ? { images } : {}),
   });
   // Folded into the turn above, so they belong to the conversation now. Marked
@@ -3975,6 +3998,9 @@ function uiEntryOf(files: GeneratedFile[]): string | null {
  */
 async function openWidget(id: string, conversationId: string | null = null) {
   if (!id || busy.value) return;
+  // Opening another widget is leaving "Customize…"; the update path sets it
+  // again right after opening the copy.
+  if (id !== session.value.packageId) customizeMode.value = null;
   composing.value = false;
   busy.value = true;
   try {
@@ -4500,6 +4526,7 @@ async function enablePackage(
   try {
     await wizard.runtimeSetEnabled(id, true, row?.permissions ?? [], contractGrant);
     await rescan();
+    await useCopyIfCustomizing(id);
     return true;
   } catch {
     return false;
@@ -4516,6 +4543,7 @@ async function enablePackage(
       'wiz--sidebar-collapsed': sidebarHidden,
       'wiz--composing': composing,
       'wiz--narrow': tooNarrow,
+      'wiz--customize': customizeMode,
     }"
     :style="{ gridTemplateColumns: gridColumns }"
   >
@@ -4783,7 +4811,7 @@ async function enablePackage(
         nothing else, so the rail waits until there is a package.
       -->
       <button
-        v-if="sidebarHidden && !tooNarrow && !composing"
+        v-if="sidebarHidden && !tooNarrow && !composing && !customizeMode"
         type="button"
         class="wiz-side-expand"
         aria-label="Show sidebar"
@@ -5640,7 +5668,7 @@ async function enablePackage(
           class="wiz-composer-editor"
           role="textbox"
           aria-multiline="true"
-          data-placeholder="Describe the widget, drop a screenshot, or ask for a change…"
+          :data-placeholder="customizeMode ? 'What should be different?' : 'Describe the widget, drop a screenshot, or ask for a change…'"
           :contenteditable="mcpEditing ? 'false' : 'true'"
           :aria-disabled="mcpEditing"
           @input="onComposerInput"
@@ -5987,6 +6015,59 @@ async function enablePackage(
 </template>
 
 <style scoped>
+/* "Customize…" mode (see `customizeMode`). */
+.wiz-customize-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 8px;
+}
+.wiz-customize-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wiz-customize-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wiz-customize-full,
+.wiz-customize-apply,
+.wiz-customize-chips button {
+  border: 1px solid rgba(var(--fg-rgb), 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.wiz-customize-apply {
+  background: rgb(var(--accent-rgb));
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.wiz-customize-full:disabled,
+.wiz-customize-apply:disabled,
+.wiz-customize-chips button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.wiz-customize-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wiz--customize .wiz-c1,
+.wiz--customize .wiz-compose-suggestions {
+  display: none;
+}
 /*
   A floating chip under the toolbar rather than a line of muted text on the
   grid, where it read as part of the canvas. Out of flow, so the stage does not

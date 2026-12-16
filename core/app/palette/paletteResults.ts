@@ -38,11 +38,32 @@ export function mergePaletteCatalog(
   builtin: readonly PaletteTypeCatalogEntry[],
   runtime: readonly PaletteTypeCatalogEntry[],
   isEnabled: (id: string) => boolean,
+  overrides: ReadonlyMap<string, string> = new Map(),
 ): PaletteTypeCatalogEntry[] {
   const seen = new Set(builtin.map((entry) => entry.id));
+  const byId = new Map(runtime.map((entry) => [entry.id, entry]));
+  const standingIn = new Set(overrides.values());
   return [
-    ...builtin,
-    ...runtime.filter((entry) => !seen.has(entry.id) && isEnabled(entry.id)),
+    // A built-in with a customized copy keeps its row and its id, so a new card
+    // is still `typeId: <builtin>` and follows a later "Reset to original". The
+    // row shows the copy's name and icon. The built-in's palette actions are
+    // dropped: they work on the built-in's data, which the copy does not use.
+    ...builtin.map((entry) => {
+      const packageId = overrides.get(entry.id);
+      const copy = packageId === undefined ? undefined : byId.get(packageId);
+      if (!copy) return entry;
+      return {
+        id: entry.id,
+        title: copy.title,
+        description: copy.description ?? entry.description,
+        keywords: entry.keywords,
+        iconUrl: copy.iconUrl ?? entry.iconUrl,
+      };
+    }),
+    // The copy itself gets no second row while it stands in.
+    ...runtime.filter(
+      (entry) => !seen.has(entry.id) && !standingIn.has(entry.id) && isEnabled(entry.id),
+    ),
   ];
 }
 

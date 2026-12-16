@@ -7,6 +7,7 @@ import { useSearchPrefs } from "./useSearchPrefs";
 import PaletteWidgetIcon from "../palette/PaletteWidgetIcon.vue";
 import { mergePaletteCatalog } from "../palette/paletteResults";
 import { useRuntimeExtensions } from "../runtime/useRuntimeExtensions";
+import { overriddenBuiltins } from "../runtime/builtinOverride";
 import { useExtensionsPrefs } from "./useExtensionsPrefs";
 import { usePaletteWidgetPrefs } from "./usePaletteWidgetPrefs";
 import { useSettingsModal } from "./useSettingsModal";
@@ -19,7 +20,7 @@ const rows = computed(() => prefs.value.map((pref) => ({
 const { enabledExtensions, isEnabled } = useExtensionsPrefs();
 const { enabledHostRefs } = useRuntimeExtensions();
 const { selectedIds, setEnabled: setWidgetEnabled, move: moveWidget } = usePaletteWidgetPrefs();
-const widgetCatalog = computed(() => mergePaletteCatalog(enabledExtensions.value, enabledHostRefs.value, isEnabled));
+const widgetCatalog = computed(() => mergePaletteCatalog(enabledExtensions.value, enabledHostRefs.value, isEnabled, overriddenBuiltins.value));
 const selectedWidgets = computed(() => selectedIds.value.map((id) => ({
   ...(widgetCatalog.value.find((widget) => widget.id === id) ?? { id, title: id }),
   available: widgetCatalog.value.some((widget) => widget.id === id),

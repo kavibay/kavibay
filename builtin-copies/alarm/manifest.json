@@ -1,0 +1,14 @@
+{
+  "id": "alarm-custom",
+  "name": "Alarm (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Alarm. Change it in the Wizard.",
+  "basedOn": { "builtin": "alarm", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 720, "y": 400 },
+    "defaultSize": { "w": 280, "h": 160 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance", "background.pop"]
+}
