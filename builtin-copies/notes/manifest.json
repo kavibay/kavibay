@@ -1,0 +1,15 @@
+{
+  "id": "notes-custom",
+  "name": "Notes (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Notes. Change it in the Wizard.",
+  "basedOn": { "builtin": "notes", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 480, "y": 560 },
+    "defaultSize": { "w": 280, "h": 200 },
+    "appearance": { "editable": true }
+  },
+  "commands": [],
+  "permissions": ["storage.instance", "clipboard.write", "open.external"]
+}

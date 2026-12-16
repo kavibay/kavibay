@@ -1,0 +1,14 @@
+{
+  "id": "snake-custom",
+  "name": "Snake (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Snake. Change it in the Wizard.",
+  "basedOn": { "builtin": "snake", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 560, "y": 320 },
+    "defaultSize": { "w": 400, "h": 400 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance", "open.external"]
+}

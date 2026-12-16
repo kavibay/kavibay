@@ -18,6 +18,7 @@ function assert(cond: boolean, msg: string) {
 const facts = (over: Partial<{ providers: string[]; capabilities: string[] }> = {}) => ({
   folder: "clock",
   version: "1.0.0",
+  sharedScope: "kavibay.clock",
   providers: [],
   capabilities: [],
   ...over,
@@ -27,9 +28,11 @@ const facts = (over: Partial<{ providers: string[]; capabilities: string[] }> = 
 assert(customizeBlocker("clock", facts()) === null, "a plain widget can");
 assert(customizeBlocker("alarm", facts({ capabilities: ["alarm"] })) === null, "alarm → background.pop");
 assert(customizeBlocker("stocks", facts({ capabilities: ["http"] })) === null, "http → api.json");
-assert(customizeBlocker("emoji-picker", facts({}))!.includes("clipboard"), "emoji picker waits for clipboard access");
+assert(customizeBlocker("emoji-picker", facts({})) === null, "emoji picker copies with clipboard.write");
+assert(customizeBlocker("notes", facts({ capabilities: ["clipboard", "openExternal"] })) === null, "notes: clipboard + links have sandbox twins");
+assert(customizeBlocker("github-actions", facts({ providers: ["kavibay.github/github"], capabilities: ["openExternal"] })) === null, "contract copies open provider links");
 assert(customizeBlocker("moodist", facts({}))!.includes("sounds"), "moodist cannot carry its sound files");
-assert(customizeBlocker("clipboard", facts({ capabilities: ["clipboard", "launcher"] }))!.includes("clipboard, launcher"), "host-only capabilities are named");
+assert(customizeBlocker("clipboard", facts({ capabilities: ["clipboard", "launcher"] }))!.includes("launcher"), "host-only capabilities are named");
 assert(customizeBlocker("weather", facts({ providers: ["kavibay.weather/weather"] })) === null, "accounts → contract copy");
 assert(customizeBlocker("weather", facts({ providers: ["kavibay.weather/weather"], capabilities: ["http"] })) === null, "contract has api.json");
 assert(customizeBlocker("reminders", facts({ providers: ["kavibay.todo/todo"], capabilities: ["alarm"] }))!.includes("connected account"), "no background.pop in a contract copy");
@@ -109,6 +112,11 @@ assert(customPackageIdFor("clock") === "clock-custom", "copy id");
   assert(usableReadyCopy(clock, files(manifest({ builtin: "notes", version: "1.0.0" }))) === null, "another built-in's is not");
   assert(usableReadyCopy(clock, files("{")) === null, "broken manifest is not");
   assert(usableReadyCopy(clock, []) === null, "no folder, no copy");
+  const contract = usableReadyCopy(
+    { id: "weather", version: "1.0.0" },
+    files(JSON.stringify({ name: "weather-custom", basedOn: { builtin: "weather", version: "1.0.0" } })),
+  );
+  assert(contract?.packageId === "weather-custom", "contract copies are named by `name`");
   const rules = composeCopyRules({ ...clock, title: "Clock" });
   assert(rules.includes('"basedOn": { "builtin": "clock", "version": "1.0.0" }'), "rules pin basedOn");
   assert(rules.includes("fromBuiltin"), "rules keep the data hand-over");

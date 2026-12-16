@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Snake</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; }
+      body { user-select: none; }
+      .lcd { position: relative; box-sizing: border-box; width: 100%; height: 100%; min-height: 160px; padding: 8px; display: flex; flex-direction: column;
+        background: #a4b086; color: #1a2212; font-family: "Lucida Console", "Courier New", monospace; box-shadow: inset 0 0 0 2px #7e8a66;
+        border-radius: inherit; outline: none; }
+      .hud { flex: 0 0 auto; display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-weight: 700; letter-spacing: 0.2em;
+        font-variant-numeric: tabular-nums; line-height: 1; }
+      .hi { opacity: 0.75; }
+      .stage { position: relative; flex: 1 1 auto; width: 100%; min-height: 0; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+      .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; box-sizing: border-box;
+        background: rgba(164, 176, 134, 0.55); font-weight: 700; letter-spacing: 0.08em; color: #1a2212; line-height: 1.2; cursor: pointer; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="lcd" id="root" tabindex="0" aria-label="Snake. Press space to start. Arrow keys or WASD to steer.">
+      <div class="hud" id="hud"><span class="hi" id="hi">HI 0000</span><span id="score">0000</span></div>
+      <div class="stage" id="stage">
+        <canvas id="canvas" role="img" aria-label="Snake board"></canvas>
+        <div class="overlay" id="overlay">Press space to start</div>
+      </div>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
