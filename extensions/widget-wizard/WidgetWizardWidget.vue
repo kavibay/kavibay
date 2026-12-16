@@ -69,6 +69,7 @@ import {
   NO_USAGE,
   describeReply,
   effortForModel,
+  lowerEffortLevel,
   freshInput,
   addCost,
   addUsage,
@@ -108,6 +109,7 @@ import {
   describeDraftError,
   describeExportError,
   describeWizardError,
+  wizardErrorSettings,
   draftSyncDecision,
   isContractPackageFiles,
   keepMineExpectedRevision,
@@ -2616,6 +2618,33 @@ function newConversationIn(row: ProjectRow): void {
   void openWidget(row.packageId, null);
 }
 
+/** A failed turn as a note, with a link to the settings that fix it when there are any. */
+function noteWizardError(error: unknown, retryable = false): void {
+  const code = String(error);
+  const settings = wizardErrorSettings(code, activeModel.value?.provider);
+  // Thinking used up the whole answer: the fix is less thinking, one click.
+  const lowerEffort =
+    retryable &&
+    code.replace(/^Error: /, "") === "truncated_by_reasoning" &&
+    lowerEffortLevel(activeModel.value?.effortLevels, effort.value) !== undefined;
+  appendNote(session.value.bubbles, {
+    role: "system",
+    text: describeWizardError(code),
+    ...(settings ? { settings } : {}),
+    ...(retryable ? { retry: true } : {}),
+    ...(lowerEffort ? { lowerEffort: true } : {}),
+  });
+  scrollDown();
+}
+
+/** "Think less and try again": one effort step down, then the same request. */
+async function retryWithLessEffort(bubble: WizardBubble): Promise<void> {
+  const lower = lowerEffortLevel(activeModel.value?.effortLevels, effort.value);
+  if (!lower || busy.value) return;
+  effort.value = lower;
+  await retryFailedTurn(bubble);
+}
+
 function note(text: string, tone?: "success") {
   appendNote(session.value.bubbles, { role: "system", text, ...(tone ? { tone } : {}) });
   scrollDown();
@@ -2925,12 +2954,21 @@ async function send() {
   for (const sample of session.value.samples ?? []) sample.sent = true;
   scrollDown();
 
+  await answerPendingTurn(id, true);
+}
+
+/**
+ * Run the model on the conversation as it stands, whose last turn is the
+ * person's. `retryable` marks a failure note with "Send again": the request is
+ * already in the turns, so sending again is running this once more.
+ */
+async function answerPendingTurn(id: string, retryable: boolean): Promise<void> {
   const mine = ++generation.value;
   busy.value = true;
   try {
     await runTurn(mine, id, REPAIR_BUDGET);
   } catch (error) {
-    if (mine === generation.value) note(describeWizardError(String(error)));
+    if (mine === generation.value) noteWizardError(error, retryable);
   } finally {
     if (mine === generation.value) {
       busy.value = false;
@@ -2941,6 +2979,20 @@ async function send() {
   }
 
   if (mine === generation.value) await autoSaveContractPreview();
+}
+
+/**
+ * "Send again" on a failed turn, e.g. after signing in again: the note goes,
+ * and the same request runs once more. Nothing is resent from the composer.
+ */
+async function retryFailedTurn(bubble: WizardBubble): Promise<void> {
+  if (busy.value || mcpEditing.value) return;
+  const last = session.value.turns[session.value.turns.length - 1];
+  if (!last || last.role !== "user") return;
+  const index = session.value.bubbles.indexOf(bubble);
+  if (index >= 0) session.value.bubbles.splice(index, 1);
+  firstVersionGeneration.value = !session.value.hasDraft && !session.value.previewEntry;
+  await answerPendingTurn(session.value.packageId ?? "", true);
 }
 
 /**
@@ -3583,7 +3635,7 @@ async function repairFromBubble(bubble: WizardBubble) {
   try {
     await askForRepair(mine, id, action.problems, 0, "Sending that error back for a fix.");
   } catch (error) {
-    if (mine === generation.value) note(describeWizardError(String(error)));
+    if (mine === generation.value) noteWizardError(error);
   } finally {
     if (mine === generation.value) busy.value = false;
     await save(session.value);
@@ -5459,6 +5511,37 @@ async function enablePackage(
             side of it — the caption arriving after the thing it captions, at
             the end of a line the eye reads left to right.
           -->
+          <div
+            v-if="bubble.settings || ((bubble.retry || bubble.lowerEffort) && index === session.bubbles.length - 1)"
+            class="wiz-run-actions"
+          >
+            <button
+              v-if="bubble.settings"
+              type="button"
+              class="wiz-run-btn"
+              @click="wizard.openSettings(bubble.settings.section, bubble.settings.focus)"
+            >
+              {{ bubble.settings.label }}
+            </button>
+            <button
+              v-if="bubble.lowerEffort && index === session.bubbles.length - 1"
+              type="button"
+              class="wiz-run-btn"
+              :disabled="busy"
+              @click="retryWithLessEffort(bubble)"
+            >
+              Think less and try again
+            </button>
+            <button
+              v-if="(bubble.retry || bubble.settings) && index === session.bubbles.length - 1"
+              type="button"
+              class="wiz-run-btn"
+              :disabled="busy"
+              @click="retryFailedTurn(bubble)"
+            >
+              Send again
+            </button>
+          </div>
           <div v-if="bubble.run && index === latestRunIndex" class="wiz-run-actions">
             <button
               type="button"

@@ -1752,6 +1752,26 @@ export function turnForPackage(
   return parts.join("\n\n");
 }
 
+/**
+ * Where an error from `wizard_complete` is fixed, when that is a settings page:
+ * the model's own entry under AI, opened by the link on the note.
+ */
+export function wizardErrorSettings(
+  code: string,
+  provider: string | undefined,
+): { section: "ai"; focus?: string; label: string } | undefined {
+  switch (code) {
+    case "needs_reauth":
+      return { section: "ai", ...(provider ? { focus: provider } : {}), label: "Sign in again" };
+    case "not_configured":
+      return { section: "ai", ...(provider ? { focus: provider } : {}), label: "Add key" };
+    case "invalid_api_key":
+      return { section: "ai", ...(provider ? { focus: provider } : {}), label: "Check key" };
+    default:
+      return undefined;
+  }
+}
+
 /** Error codes from `wizard_complete`, as a sentence. */
 export function describeWizardError(code: string): string {
   if (code.startsWith("provider_error:")) {
@@ -1763,6 +1783,9 @@ export function describeWizardError(code: string): string {
       return "No API key for this model yet — add one in Settings → Credentials.";
     case "invalid_api_key":
       return "That API key was rejected. Check it in Settings → Credentials.";
+    // A plan sign-in (ChatGPT and the like) that expired or was revoked.
+    case "needs_reauth":
+      return "Your sign-in for this model has expired. Sign in again, then press Send again.";
     case "rate_limited":
       return "The provider is rate limiting. Wait a moment and try again.";
     case "model_refused":
@@ -2738,6 +2761,15 @@ export interface WizardBubble {
   tone?: "success";
   /** Reports that a project was opened; the next opening replaces it. */
   opened?: boolean;
+  /** A link on a system note to the settings page that fixes it. */
+  settings?: { section: "ai"; focus?: string; label: string };
+  /** A failed turn's note: "Send again" runs the same request once more. */
+  retry?: boolean;
+  /**
+   * The model thought until its output ran out: "Think less and try again"
+   * lowers the effort one step and sends the same request once more.
+   */
+  lowerEffort?: boolean;
   /**
    * A package this bubble offers to enable, with the consent lines to show
    * first. Present only on the system note that reports a kept package still
@@ -3788,6 +3820,21 @@ export function formatCost(amount: number, currency = "USD"): string {
  * an innocent model switch into a failed generation. Dropping to the model's
  * own default is the recoverable direction.
  */
+/**
+ * One step less thinking than `current`, for a turn that spent its whole
+ * output on reasoning. Levels are listed lowest first. With no level chosen
+ * (the model's own default, which is usually above the lowest) the lowest
+ * level that still reasons is used; `none` only when it is the only step left.
+ * Undefined when there is nothing lower to go to.
+ */
+export function lowerEffortLevel(levels: readonly string[] | undefined, current: string | undefined): string | undefined {
+  if (!levels?.length) return undefined;
+  const at = current ? levels.indexOf(current) : -1;
+  if (at > 0) return levels[at - 1];
+  if (at === 0) return undefined;
+  return levels.find((level) => level !== "none") ?? levels[0];
+}
+
 export function effortForModel(
   effort: string | undefined,
   model: WizardModelOption | undefined,
