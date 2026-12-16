@@ -105,6 +105,7 @@ import {
   parseGeneratedFiles,
   previewPermissionsFor,
   renderFilesForPrompt,
+  PROMPT_FILE_MAX_CHARS,
   replyProblem,
   slugifyPackageId,
   turnForPackage,
@@ -600,6 +601,13 @@ assertEq(
   existing,
   "render then parse is lossless",
 );
+{
+  // A bundled data file is shown by its start only; small files stay whole.
+  const big = { path: "ui/data.js", contents: "const ROWS = [" + "1,".repeat(PROMPT_FILE_MAX_CHARS) + "];" };
+  const shown = renderFilesForPrompt([big, { path: "ui/app.js", contents: "go();" }]);
+  assert(shown.length < 2_000, "big data file is cut in the prompt");
+  assert(shown.includes("unchanged") && shown.includes("go();"), "the cut is said, other files stay whole");
+}
 
 const editTurn = turnForPackage("make it red", "counter", { currentFiles: existing });
 assert(editTurn.startsWith("make it red"), "the person's words still come first");
@@ -1963,6 +1971,14 @@ assert(
     previewPermissionsFor(withPop),
     ["storage.instance", "background.pop"],
     "a draft that pops can be heard in the preview",
+  );
+
+  assertEq(
+    previewPermissionsFor([
+      file("manifest.json", '{"permissions":["storage.instance","clipboard.write","open.external"]}'),
+    ]),
+    ["storage.instance", "clipboard.write"],
+    "a draft can copy in the preview but opens no browser tabs before approval",
   );
 
   assertEq(

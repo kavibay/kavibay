@@ -64,7 +64,11 @@ export type ExtToHost =
    * Needs `background.pop`; the card it reveals is the frame's own, never one
    * named in the payload.
    */
-  | { type: "kavibay.ext.pop"; requestId: string; sound?: boolean };
+  | { type: "kavibay.ext.pop"; requestId: string; sound?: boolean }
+  /** Put text on the clipboard. Needs `clipboard.write`. */
+  | { type: "kavibay.ext.clipboard.write"; requestId: string; text: string }
+  /** Open an https link in the browser. Needs `open.external`. */
+  | { type: "kavibay.ext.open"; requestId: string; url: string };
 
 /** Stable failure codes a package can branch on (design §7). */
 export type HttpErrorCode =
@@ -104,7 +108,11 @@ export type HostToExt =
   | { type: "kavibay.ext.storage.result"; requestId: string; ok: false; error: string }
   | { type: "kavibay.ext.http.result"; requestId: string; result: HttpCallResult }
   | { type: "kavibay.ext.pop.result"; requestId: string; ok: true }
-  | { type: "kavibay.ext.pop.result"; requestId: string; ok: false; error: string };
+  | { type: "kavibay.ext.pop.result"; requestId: string; ok: false; error: string }
+  | { type: "kavibay.ext.clipboard.result"; requestId: string; ok: true }
+  | { type: "kavibay.ext.clipboard.result"; requestId: string; ok: false; error: string }
+  | { type: "kavibay.ext.open.result"; requestId: string; ok: true }
+  | { type: "kavibay.ext.open.result"; requestId: string; ok: false; error: string };
 
 /** Host-bound frame identity; payload extId/instanceId must never override these. */
 export interface BridgeFrameIdentity {
@@ -118,6 +126,17 @@ export interface BridgeFrameIdentity {
 const STORAGE_PERM = "storage.instance";
 export const NETWORK_DECLARED_PERM = "network.declared";
 const BACKGROUND_POP_PERM = "background.pop";
+const CLIPBOARD_WRITE_PERM = "clipboard.write";
+const OPEN_EXTERNAL_PERM = "open.external";
+
+/** Longest text one clipboard write may carry; a widget copies snippets, not files. */
+export const CLIPBOARD_MAX_CHARS = 1_000_000;
+
+/**
+ * Minimum gap between two links one frame opens. A click opens one; a loop
+ * that calls `openExternal` would otherwise fill the browser with tabs.
+ */
+export const OPEN_COOLDOWN_MS = 1_000;
 
 /**
  * Minimum gap between two pops of one frame. Generated code that calls
@@ -145,6 +164,10 @@ export function isExtToHost(data: unknown): data is ExtToHost {
       return typeof o.requestId === "string" && typeof o.endpointId === "string";
     case "kavibay.ext.pop":
       return typeof o.requestId === "string";
+    case "kavibay.ext.clipboard.write":
+      return typeof o.requestId === "string" && typeof o.text === "string";
+    case "kavibay.ext.open":
+      return typeof o.requestId === "string" && typeof o.url === "string";
     // Only the message is required. A guest that reported a fault without one
     // has nothing to show, and `source` is normalised rather than demanded —
     // dropping a real crash because its label was unexpected would lose the
@@ -178,6 +201,37 @@ export function popOutcome(
   if (!grantedPermissions.includes(BACKGROUND_POP_PERM)) return "denied";
   if (lastPopAt !== null && now - lastPopAt < POP_COOLDOWN_MS) return "swallowed";
   return "raise";
+}
+
+/** Why one clipboard write is refused, or null to write it. */
+export function clipboardRefusal(grantedPermissions: readonly string[], text: string): string | null {
+  if (!grantedPermissions.includes(CLIPBOARD_WRITE_PERM)) return "permission denied: clipboard.write";
+  if (text.length > CLIPBOARD_MAX_CHARS) return "too large";
+  return null;
+}
+
+/**
+ * The https url one open request may hand to the browser, or why not.
+ *
+ * Https only, like the built-ins' `openExternal`: no `file:`, no custom
+ * schemes that start local programs, no `javascript:`.
+ */
+export function openOutcome(
+  grantedPermissions: readonly string[],
+  url: string,
+  lastOpenAt: number | null,
+  now: number,
+): { url: string } | { error: string } {
+  if (!grantedPermissions.includes(OPEN_EXTERNAL_PERM)) return { error: "permission denied: open.external" };
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { error: "only https links can be opened" };
+  }
+  if (parsed.protocol !== "https:" || !parsed.hostname) return { error: "only https links can be opened" };
+  if (lastOpenAt !== null && now - lastOpenAt < OPEN_COOLDOWN_MS) return { error: "too many links at once" };
+  return { url: parsed.toString() };
 }
 
 /** Build a storage error reply. */
@@ -225,6 +279,12 @@ export function handleBridgeMessage(
     case "kavibay.ext.pop":
       // The frame owns the window call and the per-frame cooldown; see
       // `popOutcome` and `RuntimeExtensionFrame.vue`.
+      return null;
+
+    case "kavibay.ext.clipboard.write":
+    case "kavibay.ext.open":
+      // Both need an await and a host transport; the frame answers them, see
+      // `clipboardRefusal`, `openOutcome` and `RuntimeExtensionFrame.vue`.
       return null;
 
     case "kavibay.ext.fault":
