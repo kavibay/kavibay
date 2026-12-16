@@ -1,0 +1,14 @@
+{
+  "id": "snippets-custom",
+  "name": "Snippets (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Snippets. Change it in the Wizard.",
+  "basedOn": { "builtin": "snippets", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 280, "y": 240 },
+    "defaultSize": { "w": 280, "h": 240 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance", "clipboard.write"]
+}

@@ -796,6 +796,8 @@ export interface BuiltinCustomizeFacts {
   providers: string[];
   /** Capability names the widget declares (`clipboard`, `alarm`, `http`, …). */
   capabilities: string[];
+  /** The extension id its `ctx.sharedData` is kept under; a copy's seed carries those cells. */
+  sharedScope: string;
 }
 
 /** Facts for one catalog id, or undefined when it is not a bundled widget. */
@@ -817,6 +819,7 @@ export function builtinCustomizeFacts(catalogId: string): BuiltinCustomizeFacts 
     capabilities: Object.entries(found.widget.capabilities ?? {})
       .filter(([, value]) => Boolean(value))
       .map(([name]) => name),
+    sharedScope: found.ext.id,
   };
 }
 

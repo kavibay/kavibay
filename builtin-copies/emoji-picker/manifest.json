@@ -1,0 +1,14 @@
+{
+  "id": "emoji-picker-custom",
+  "name": "Emoji Picker (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Emoji Picker. Change it in the Wizard.",
+  "basedOn": { "builtin": "emoji-picker", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": -320, "y": 280 },
+    "defaultSize": { "w": 288, "h": 280 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance", "clipboard.write"]
+}

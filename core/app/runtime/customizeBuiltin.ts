@@ -26,6 +26,11 @@ export const SANDBOX_EQUIVALENTS: Readonly<Record<string, string>> = {
   alarm: "the background.pop permission and kavibay.pop()",
   // Host-listed keyless HTTP: a declared endpoint in api.json.
   http: "declared endpoints in api.json (network.declared)",
+  // Copying text: the host writes the clipboard for the frame. Write only; a
+  // copy cannot read the clipboard history.
+  clipboard: "the clipboard.write permission and kavibay.clipboard.write(text)",
+  // Https links in the browser: plain <a href>, window.open or kavibay.openExternal.
+  openExternal: "the open.external permission and kavibay.openExternal(url) (https only)",
 };
 
 /**
@@ -34,6 +39,8 @@ export const SANDBOX_EQUIVALENTS: Readonly<Record<string, string>> = {
  */
 export const CONTRACT_EQUIVALENTS: Readonly<Record<string, string>> = {
   http: "declared endpoints in api.json, called with ctx.endpoint()",
+  // Links to the providers' own sites (`linkHosts`); the host checks the host.
+  openExternal: "ctx.openExternal.open(url) or a plain <a href>, for https links to the providers' own sites",
 };
 
 /** Which package format a copy of `facts` is built in. */
@@ -45,16 +52,15 @@ function equivalentsFor(facts: BuiltinCustomizeFacts): Readonly<Record<string, s
   return copyFormatFor(facts) === "contract" ? CONTRACT_EQUIVALENTS : SANDBOX_EQUIVALENTS;
 }
 
-/** Why `facts` cannot be customized, in a sentence for the person, or null. */
 /**
  * Built-ins whose capability list looks sandbox-safe but which use something a
- * sandboxed copy cannot reach (the browser clipboard, bundled audio files).
+ * sandboxed copy cannot reach (bundled audio files, playing while hidden).
  */
 const UNCOPYABLE_BUILTINS: Readonly<Record<string, string>> = {
-  "emoji-picker": "A customized copy cannot copy to the clipboard yet.",
   moodist: "A customized copy cannot play the bundled sounds or keep playing while hidden.",
 };
 
+/** Why `facts` cannot be customized, in a sentence for the person, or null. */
 export function customizeBlocker(
   catalogId: string,
   facts: BuiltinCustomizeFacts | undefined,
@@ -130,17 +136,19 @@ export function usableReadyCopy(
 ): ReadyCopy | null {
   const manifestFile = files.find((file) => file.path === "manifest.json");
   if (!manifestFile) return null;
-  let manifest: { id?: unknown; basedOn?: { builtin?: unknown; version?: unknown } };
+  let manifest: { id?: unknown; name?: unknown; basedOn?: { builtin?: unknown; version?: unknown } };
   try {
     manifest = JSON.parse(manifestFile.contents);
   } catch {
     return null;
   }
-  if (typeof manifest.id !== "string" || !manifest.id) return null;
+  // Runtime packages are named by `id`, contract packages by `name`.
+  const packageId = typeof manifest.id === "string" ? manifest.id : manifest.name;
+  if (typeof packageId !== "string" || !packageId) return null;
   if (manifest.basedOn?.builtin !== builtin.id || manifest.basedOn?.version !== builtin.version) {
     return null;
   }
-  return { packageId: manifest.id, files: files.map((file) => ({ ...file })) };
+  return { packageId, files: files.map((file) => ({ ...file })) };
 }
 
 /** What change turns on a ready-made copy are told; the copy itself is in the files. */
@@ -150,7 +158,7 @@ export function composeCopyRules(builtin: { id: string; title: string; version: 
     "",
     "Change it as the person asks. Keep these, the host relies on them:",
     `- "basedOn": { "builtin": "${builtin.id}", "version": "${builtin.version}" } in manifest.json, unchanged.`,
-    "- The package id and the `storage.instance` permission.",
+    "- The package id (`id`, or `name` in a contract package), and the permissions or providers it declares.",
     "- The `fromBuiltin` handling on first load and the stored shape, so existing cards keep their data and settings.",
   ].join("\n");
 }
@@ -228,7 +236,7 @@ export function composeCustomizeStarter(
           `- In manifest.json, at the top level, exactly: "basedOn": { "builtin": "${builtin.id}", "version": "${builtin.version}" }`,
           `- \`widget.requires.providers\` lists the same providers as the original: ${facts.providers.map((id) => `\`${id}\``).join(", ")}, with the queries the original's source uses.`,
           "- The original's settings become `widget.configuration` fields with the same names, so each card keeps its settings (they are carried over as they are).",
-          "- On first load `await ctx.data.get(\"fromBuiltin\")` may hold `{ \"builtin\", \"version\", \"data\": { <ctx.data key>: value }, \"config\": { <setting>: value } }`: the original widget's data for this card. Read it into your own `ctx.data` keys, then `ctx.data.delete(\"fromBuiltin\")`.",
+          "- On first load `await ctx.data.get(\"fromBuiltin\")` may hold `{ \"builtin\", \"version\", \"data\": { <ctx.data key>: value }, \"config\": { <setting>: value }, \"shared\": { <ctx.sharedData key>: value } (optional) }`: the original widget's data for this card. Read it into your own `ctx.data` keys, then `ctx.data.delete(\"fromBuiltin\")`.",
         ]
       : [
           "Rebuild this built-in Kavibay widget as a runtime package (the HTML/JS format, not the contract format) so the person can change it. Unless they asked for changes above, it should look and behave like the original.",
@@ -236,7 +244,7 @@ export function composeCustomizeStarter(
           "Requirements the host checks:",
           `- Package id \`${packageId}\` (folder name = manifest.id), a display name that says it is the customized ${builtin.title}.`,
           `- In manifest.json, exactly: "basedOn": { "builtin": "${builtin.id}", "version": "${builtin.version}" }`,
-          "- Declare `storage.instance`. On first load the card's storage may hold `{ \"fromBuiltin\": { \"builtin\", \"version\", \"data\": { <ctx.data key>: value }, \"config\": { <setting>: value } } }`: the original widget's data for this card. Read it into your own state, then save your own shape (without `fromBuiltin`).",
+          "- Declare `storage.instance`. On first load the card's storage may hold `{ \"fromBuiltin\": { \"builtin\", \"version\", \"data\": { <ctx.data key>: value }, \"config\": { <setting>: value }, \"shared\": { <ctx.sharedData key>: value } (optional) } }`: the original widget's data for this card. Read it into your own state, then save your own shape (without `fromBuiltin`).",
         ];
   const context = [
     `[Customize built-in widget "${builtin.title}" (catalog id \`${builtin.id}\`, version ${builtin.version})]`,

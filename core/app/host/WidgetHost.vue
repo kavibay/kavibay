@@ -78,7 +78,7 @@ import {
   spawnOffsetNearPalette,
 } from "./layoutLogic";
 import { renameRuntimeStorageExt } from "../runtime/runtimeStorage";
-import { commandUi, extensionHost } from "../extension-host/cockpit";
+import { builtinCustomizeFacts, commandUi, extensionHost } from "../extension-host/cockpit";
 import { createWidgetRemoval, WIDGET_REMOVAL_KEY, type WidgetRemovalRequest } from "./widgetRemoval";
 import {
   LayoutGeometryHistory,
@@ -2464,7 +2464,11 @@ watch(overriddenBuiltins, (now, before) => {
         try {
           seedCopyFromBuiltin(
             packageId,
-            { id: entry.typeId, version: builtin.version },
+            {
+              id: entry.typeId,
+              version: builtin.version,
+              sharedScope: builtinCustomizeFacts(entry.typeId)?.sharedScope,
+            },
             entry.instanceId,
             globalThis.localStorage,
             resolveExtension(entry.typeId)?.packageFormat === "contract" ? "contract" : "runtime",

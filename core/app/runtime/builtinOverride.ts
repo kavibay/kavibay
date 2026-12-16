@@ -148,6 +148,52 @@ export interface BuiltinSnapshot {
     data: Record<string, unknown>;
     /** The card's settings (`ctx.config`), when it has any. */
     config: Record<string, unknown>;
+    /**
+     * The built-in's `ctx.sharedData` cells, by key, when it keeps one list for
+     * all its cards (Snippets' library, Snake's high score, Emoji's recents).
+     * A copy keeps them per card. Absent when there are none.
+     */
+    shared?: Record<string, unknown>;
+  };
+}
+
+/** Where `ctx.sharedData` lives; mirrors `SHARED_STORAGE_PREFIX` in data-store.ts. */
+const BUILTIN_SHARED_PREFIX = "kavibay:extension-data:";
+
+/** Read an extension's shared cells (`ctx.sharedData`). Unparseable cells are skipped. */
+export function readBuiltinSharedCells(scope: string, storage: Storage): Record<string, unknown> {
+  const shared: Record<string, unknown> = {};
+  const prefix = `${BUILTIN_SHARED_PREFIX}${scope}\0`;
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key == null || !key.startsWith(prefix)) continue;
+    const raw = storage.getItem(key);
+    if (raw == null) continue;
+    try {
+      shared[key.slice(prefix.length)] = JSON.parse(raw) as unknown;
+    } catch {
+      // Same as a corrupt data cell.
+    }
+  }
+  return shared;
+}
+
+/** The envelope for one card, with the shared cells when the built-in has a scope. */
+function snapshotFor(
+  builtin: { id: string; version: string; sharedScope?: string },
+  instanceId: string,
+  storage: Storage,
+): BuiltinSnapshot["fromBuiltin"] | null {
+  const { data, config } = readBuiltinCells(instanceId, storage);
+  const shared = builtin.sharedScope ? readBuiltinSharedCells(builtin.sharedScope, storage) : {};
+  const empty = (cells: Record<string, unknown>) => Object.keys(cells).length === 0;
+  if (empty(data) && empty(config) && empty(shared)) return null;
+  return {
+    builtin: builtin.id,
+    version: builtin.version,
+    data,
+    config,
+    ...(empty(shared) ? {} : { shared }),
   };
 }
 
@@ -195,18 +241,16 @@ export function readBuiltinCells(
  */
 export function seedCopyFromBuiltin(
   packageId: string,
-  builtin: { id: string; version: string },
+  builtin: { id: string; version: string; sharedScope?: string },
   instanceId: string,
   storage: Storage = globalThis.localStorage,
   format: "runtime" | "contract" = "runtime",
 ): boolean {
   if (format === "contract") return seedContractCopy(packageId, builtin, instanceId, storage);
   if (loadRuntimeInstanceJson(packageId, instanceId, storage) !== null) return false;
-  const { data, config } = readBuiltinCells(instanceId, storage);
-  if (Object.keys(data).length === 0 && Object.keys(config).length === 0) return false;
-  const snapshot: BuiltinSnapshot = {
-    fromBuiltin: { builtin: builtin.id, version: builtin.version, data, config },
-  };
+  const fromBuiltin = snapshotFor(builtin, instanceId, storage);
+  if (!fromBuiltin) return false;
+  const snapshot: BuiltinSnapshot = { fromBuiltin };
   saveRuntimeInstanceJson(packageId, instanceId, snapshot, storage);
   return true;
 }
@@ -220,7 +264,7 @@ export function seedCopyFromBuiltin(
  */
 function seedContractCopy(
   packageId: string,
-  builtin: { id: string; version: string },
+  builtin: { id: string; version: string; sharedScope?: string },
   instanceId: string,
   storage: Storage,
 ): boolean {
@@ -230,17 +274,11 @@ function seedContractCopy(
     if (storage.key(i)?.startsWith(ownPrefix)) return false;
   }
   if (storage.getItem(`${BUILTIN_CONFIG_PREFIX}${stateId}`) !== null) return false;
-  const { data, config } = readBuiltinCells(instanceId, storage);
-  if (Object.keys(data).length === 0 && Object.keys(config).length === 0) return false;
-  const envelope: BuiltinSnapshot["fromBuiltin"] = {
-    builtin: builtin.id,
-    version: builtin.version,
-    data,
-    config,
-  };
+  const envelope = snapshotFor(builtin, instanceId, storage);
+  if (!envelope) return false;
   storage.setItem(`${ownPrefix}fromBuiltin`, JSON.stringify(envelope));
-  if (Object.keys(config).length > 0) {
-    storage.setItem(`${BUILTIN_CONFIG_PREFIX}${stateId}`, JSON.stringify(config));
+  if (Object.keys(envelope.config).length > 0) {
+    storage.setItem(`${BUILTIN_CONFIG_PREFIX}${stateId}`, JSON.stringify(envelope.config));
   }
   return true;
 }

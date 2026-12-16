@@ -1,0 +1,28 @@
+{
+  "name": "calendar-custom",
+  "version": "1.0.0",
+  "displayName": "Google Calendar (customized)",
+  "description": "Your own copy of the built-in Google Calendar. Change it in the Wizard.",
+  "engines": { "kavibay": "^0.1" },
+  "basedOn": { "builtin": "calendar", "version": "1.0.0" },
+  "widget": {
+    "name": "calendar",
+    "displayName": "Google Calendar (customized)",
+    "description": "A month view and agenda for multiple Google Calendars.",
+    "defaultSize": { "w": 3, "h": 4 },
+    "requires": {
+      "providers": [
+        { "id": "kavibay.calendar/calendar", "queries": ["calendars", "events"], "actions": ["createEvent"] }
+      ]
+    },
+    "configuration": {
+      "calendars": {
+        "type": "select",
+        "label": "Calendars",
+        "required": true,
+        "multiple": true,
+        "source": { "provider": "kavibay.calendar/calendar", "query": "calendars" }
+      }
+    }
+  }
+}
