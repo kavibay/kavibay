@@ -3,11 +3,17 @@
  */
 import { normalizeCatalogEntry } from "./deskLogic";
 import { duplicateInstance, normalizeInstance } from "./layoutLogic";
+// @ts-expect-error node:fs; the app tsconfig is browser-only (tsx runs this file).
+import { readFileSync } from "node:fs";
 import {
   effectiveWidgetAppearance,
+  inkFor,
+  inkStyle,
   normalizeWidgetAppearance,
   radiusStyle,
   surfaceStyle,
+  toneFor,
+  WIDGET_PALETTE,
 } from "./widgetAppearance";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -67,5 +73,38 @@ assert(
   !("appearance" in normalizeCatalogEntry({ instanceId: "a", typeId: "redacted", appearance: {} })),
   "an empty look is not stored",
 );
+
+// Solid colours and their ink.
+assert(normalizeWidgetAppearance({ accent: "#F2A" })?.accent === "#ff22aa", "an accent is stored like a background");
+assert(normalizeWidgetAppearance({ accent: "pink" }) === undefined, "an accent must be hex");
+assert(inkFor("#141a33") === "250, 249, 246", "a dark colour takes the light ink");
+assert(inkFor("#dcef4c") === "35, 38, 12", "a light colour takes its own colour taken almost to black");
+assert(inkFor("#000000") === "250, 249, 246" && inkFor("#ffffff") === "41, 41, 41", "the extremes pick the opposite ink");
+
+const plum = inkStyle({ background: "#4a1442", accent: "#f2a6c9" });
+assert(plum["--widget-ink-rgb"] === "250, 249, 246", "a solid card gets an ink");
+assert(plum["--widget-accent-rgb"] === "242, 166, 201", "the accent becomes rgb channels");
+assert(!("--widget-ink-rgb" in inkStyle({ background: "#4a1442", opacity: 0.3 })), "a faint tint keeps the mode's text");
+assert(!("--widget-ink-rgb" in inkStyle({ opacity: 1 })), "no colour of its own, no ink");
+assert(Object.keys(inkStyle({})).length === 0, "a card without its own look sets nothing");
+
+const solid = surfaceStyle({ background: "#dcef4c", opacity: 1 });
+assert(solid["--surface-border"] === "transparent", "a solid card drops the mode's rim");
+assert(solid["--surface-sheen"] === "linear-gradient(transparent, transparent)", "a solid card drops the sheen");
+assert(!("--surface-sheen" in surfaceStyle({ background: "#dcef4c", opacity: 0.3 })), "a tint keeps the glass lighting");
+
+// The palette, and the copy of it that packages read in docs/DESIGN.md.
+assert(new Set(WIDGET_PALETTE.map((t) => t.id)).size === WIDGET_PALETTE.length, "tone ids are unique");
+for (const tone of WIDGET_PALETTE) {
+  assert(normalizeWidgetAppearance({ background: tone.background })?.background === tone.background, `${tone.id} is normalized hex`);
+  assert(toneFor(tone.background) === tone, `${tone.id} is found by its colour`);
+}
+assert(toneFor("#123456") === undefined, "a free colour is no tone");
+
+const design = readFileSync(new URL("../../../docs/DESIGN.md", import.meta.url), "utf8");
+for (const tone of WIDGET_PALETTE) {
+  const row = `| ${tone.name} | \`${tone.background}\` | \`rgb(${inkFor(tone.background)})\` | \`${tone.accent}\` |`;
+  assert(design.includes(row), `docs/DESIGN.md lists ${tone.name} as the host draws it: ${row}`);
+}
 
 console.log("widgetAppearance.assert.ts: ok");

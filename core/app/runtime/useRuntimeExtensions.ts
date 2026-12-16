@@ -10,6 +10,7 @@ import { getExtension } from "../extensions/registry";
 import { withRealPathSeparators } from "./manifestValidate";
 import { BACKGROUND_POP } from "./permissions";
 import { DEFAULT_CONTENT_SCALE, clampContentScale } from "../host/resizeLogic";
+import { normalizeWidgetAppearance } from "../host/widgetAppearance";
 import { useDeveloperPrefs } from "../settings/useDeveloperPrefs";
 import {
   canEnableRuntimeExt,
@@ -134,6 +135,7 @@ export function scannedToHostRef(
     playground: false,
     hugHeight: false,
     ...(row.openIn === "panel" ? { openIn: "panel" as const } : {}),
+    ...runtimeAppearance(row.appearance),
     // A dropped-in package cannot declare itself opaque; see `ui.opaque`.
     opaque: false,
     // From the grant, not the manifest: running hidden is what the person
@@ -144,6 +146,20 @@ export function scannedToHostRef(
     grantedPermissions: install?.grantedPermissions
       ? [...install.grantedPermissions]
       : [],
+  };
+}
+
+/**
+ * A package's `ui.appearance`, read like a bundled widget's: the same fields,
+ * clamped the same way, and `editable` lets each card change it. A look is
+ * paint only, so it needs no permission; the card's chrome stays the host's.
+ */
+function runtimeAppearance(raw: unknown): Pick<HostExtensionRef, "appearance" | "appearanceEditable"> {
+  const appearance = normalizeWidgetAppearance(raw);
+  const editable = typeof raw === "object" && raw !== null && (raw as { editable?: unknown }).editable === true;
+  return {
+    ...(appearance ? { appearance } : {}),
+    ...(editable ? { appearanceEditable: true } : {}),
   };
 }
 

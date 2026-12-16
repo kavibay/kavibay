@@ -623,3 +623,31 @@ body {
     animation: none;
   }
 }
+
+/*
+ * A card with its own solid colour (widgetAppearance.ts `inkStyle`): its title
+ * and body take the ink worked out from that colour, and its accent. Keyed on
+ * the variable being present, because redeclaring --fg-rgb from an unset
+ * variable would not fall back to the mode's text — it would erase it. The
+ * text tokens are restated here: on :root they were resolved from the mode's
+ * --fg-rgb and would not follow. The chrome pill is not a child of these, so
+ * it keeps the shared look on every card.
+ */
+.widget-card[style*="--widget-ink-rgb"] > :is(.widget-card-title, .widget-card-title-editor, .widget-card-body) {
+  --fg-rgb: var(--widget-ink-rgb);
+  --inset-rgb: var(--widget-ink-rgb);
+  --text: rgba(var(--fg-rgb), 0.92);
+  --text-muted: rgba(var(--fg-rgb), 0.62);
+  --text-faint: rgba(var(--fg-rgb), 0.45);
+  --border: rgba(var(--fg-rgb), 0.14);
+  --border-strong: rgba(var(--fg-rgb), 0.3);
+  --fill: rgba(var(--fg-rgb), 0.1);
+  --fill-hover: rgba(var(--fg-rgb), 0.16);
+  --inset-bg: rgba(var(--fg-rgb), 0.12);
+  --scrollbar: rgba(var(--fg-rgb), 0.28);
+  color: rgba(var(--fg-rgb), 0.92);
+}
+
+.widget-card[style*="--widget-accent-rgb"] > :is(.widget-card-title, .widget-card-body) {
+  --accent-rgb: var(--widget-accent-rgb);
+}

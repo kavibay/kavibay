@@ -15,6 +15,7 @@ import WidgetCard from "./WidgetCard.vue";
 import WidgetAppearanceSettings from "./WidgetAppearanceSettings.vue";
 import {
   effectiveWidgetAppearance,
+  inkStyle,
   radiusStyle,
   surfaceStyle,
   type WidgetAppearance,
@@ -128,9 +129,10 @@ const { cornerShape } = useAppearance();
 const appearance = computed(() =>
   effectiveWidgetAppearance(props.def.appearance, props.instance.appearance),
 );
-const cardVars = computed(() =>
-  radiusStyle(appearance.value, cornerShape.value, CORNER_SHAPE_SUPPORTED),
-);
+const cardVars = computed(() => ({
+  ...radiusStyle(appearance.value, cornerShape.value, CORNER_SHAPE_SUPPORTED),
+  ...inkStyle(appearance.value),
+}));
 const surfaceVars = computed(() => surfaceStyle(appearance.value));
 
 /** The gear opens for the widget's own settings, the Appearance section, a chat grant, or several. */
