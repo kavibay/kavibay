@@ -248,21 +248,21 @@ fn snapshot_windows() -> windows::core::Result<NowPlayingInfo> {
 
     let app_name = session
         .SourceAppUserModelId()
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_default();
 
     let properties = session.TryGetMediaPropertiesAsync()?.join()?;
     let title = properties
         .Title()
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_default();
     let artist = properties
         .Artist()
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_default();
     let album = properties
         .AlbumTitle()
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_default();
     let track = [app_name.as_str(), &title, &artist, &album].join("\0");
     let album_art_data_url = COVERS.get_or_read(&track, std::time::Duration::ZERO, || {
@@ -315,7 +315,7 @@ fn read_thumbnail_data_url(
 
     let content_type = stream
         .ContentType()
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_else(|_| "image/png".to_string());
     let mime = if content_type.starts_with("image/") {
         content_type
@@ -384,7 +384,7 @@ fn open_source_windows() -> windows::core::Result<()> {
         Ok(session) => session,
         Err(_) => return Ok(()),
     };
-    let aumid = session.SourceAppUserModelId()?.to_string();
+    let aumid = session.SourceAppUserModelId()?.to_string_lossy();
     if aumid.is_empty() {
         return Ok(());
     }
