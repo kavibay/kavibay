@@ -254,7 +254,7 @@ export function composeCustomizeStarter(
       ? ["- The original uses host capabilities; use their equivalents:", ...equivalents]
       : []),
     ...(format === "runtime"
-      ? ["- The original's settings panel becomes controls inside the widget, saved with kavibay.storage."]
+      ? ["- The original's `configuration` fields are declared with kavibay.settings.define (same keys, labels, defaults and options) and applied in kavibay.settings.onChange, saved with kavibay.storage. The host shows them in the card menu's Settings popover, like the original's. No settings view, gear or settings button inside the widget."]
       : []),
     "",
     "The original's source (Vue + TypeScript, for reference only; it does not run in the sandbox):",

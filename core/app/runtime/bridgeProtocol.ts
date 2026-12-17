@@ -68,7 +68,14 @@ export type ExtToHost =
   /** Put text on the clipboard. Needs `clipboard.write`. */
   | { type: "kavibay.ext.clipboard.write"; requestId: string; text: string }
   /** Open an https link in the browser. Needs `open.external`. */
-  | { type: "kavibay.ext.open"; requestId: string; url: string };
+  | { type: "kavibay.ext.open"; requestId: string; url: string }
+  /**
+   * The package's settings fields and their current values
+   * (`kavibay.settings.define`). The host draws them in the card menu's
+   * Settings popover with the built-ins' form. Grants nothing; the fields are
+   * narrowed by `frameSettingsFrom` before anything is drawn.
+   */
+  | { type: "kavibay.ext.settings.define"; fields: unknown; values?: unknown };
 
 /** Stable failure codes a package can branch on (design §7). */
 export type HttpErrorCode =
@@ -112,7 +119,9 @@ export type HostToExt =
   | { type: "kavibay.ext.clipboard.result"; requestId: string; ok: true }
   | { type: "kavibay.ext.clipboard.result"; requestId: string; ok: false; error: string }
   | { type: "kavibay.ext.open.result"; requestId: string; ok: true }
-  | { type: "kavibay.ext.open.result"; requestId: string; ok: false; error: string };
+  | { type: "kavibay.ext.open.result"; requestId: string; ok: false; error: string }
+  /** The person saved the Settings popover; the package stores and applies them. */
+  | { type: "kavibay.ext.settings.values"; values: Record<string, unknown> };
 
 /** Host-bound frame identity; payload extId/instanceId must never override these. */
 export interface BridgeFrameIdentity {
@@ -168,6 +177,8 @@ export function isExtToHost(data: unknown): data is ExtToHost {
       return typeof o.requestId === "string" && typeof o.text === "string";
     case "kavibay.ext.open":
       return typeof o.requestId === "string" && typeof o.url === "string";
+    case "kavibay.ext.settings.define":
+      return typeof o.fields === "object" && o.fields !== null;
     // Only the message is required. A guest that reported a fault without one
     // has nothing to show, and `source` is normalised rather than demanded —
     // dropping a real crash because its label was unexpected would lose the
@@ -290,6 +301,10 @@ export function handleBridgeMessage(
     case "kavibay.ext.fault":
       // Reported, never answered. The frame logs it; there is nothing to send
       // back and nothing here that a fault should be able to reach.
+      return null;
+
+    case "kavibay.ext.settings.define":
+      // The frame hands it to the card's Settings popover; nothing to reply.
       return null;
 
     case "kavibay.ext.content-size":

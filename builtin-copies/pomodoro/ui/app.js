@@ -1,6 +1,7 @@
 // Copy of the built-in Pomodoro (extensions/pomodoro). Same ring, phases and
-// four-session cycle. Settings sit behind the gear; the palette action of the
-// built-in ("Pomodoro: start/stop/restart") is not part of the copy.
+// four-session cycle. Settings sit in the card menu like the original's;
+// the built-in's palette action ("Pomodoro: start/stop/restart") is not part
+// of the copy.
 
 const RING_C = 2 * Math.PI * 54;
 const DEFAULT_CONFIG = { focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15 };
@@ -145,23 +146,23 @@ $("reset").addEventListener("click", () => {
   render();
 });
 
-// --- settings ---
-const fields = ["focusMinutes", "shortBreakMinutes", "longBreakMinutes"];
-$("gear").addEventListener("click", () => {
-  for (const key of fields) $(key).value = String(config[key]);
-  $("settings").classList.add("open");
+// --- settings: the card menu's Settings popover, same fields as the original ---
+const SETTINGS_FIELDS = {
+  focusMinutes: { type: "number", label: "Focus minutes", default: 25 },
+  shortBreakMinutes: { type: "number", label: "Short break minutes", default: 5 },
+  longBreakMinutes: { type: "number", label: "Long break minutes", default: 15 },
+};
+const offerSettings = () => kavibay.settings.define(SETTINGS_FIELDS, { ...config });
+kavibay.settings.onChange((values) => {
+  const wasFull = !state.running && state.remainingMs >= durationMs(state.phase);
+  config = normalizeConfig({ ...config, ...values });
+  // A phase that has not started yet takes the new length; a running one keeps its deadline.
+  if (wasFull || state.remainingMs > durationMs(state.phase)) state.remainingMs = durationMs(state.phase);
+  offerSettings();
+  save();
+  render();
 });
-for (const key of fields) {
-  $(key).addEventListener("change", () => {
-    const wasFull = !state.running && state.remainingMs >= durationMs(state.phase);
-    config = normalizeConfig({ ...config, [key]: $(key).value });
-    // A phase that has not started yet takes the new length; a running one keeps its deadline.
-    if (wasFull || state.remainingMs > durationMs(state.phase)) state.remainingMs = durationMs(state.phase);
-    save();
-    render();
-  });
-}
-$("done").addEventListener("click", () => $("settings").classList.remove("open"));
+offerSettings();
 
 render();
 
@@ -183,5 +184,6 @@ render();
   if (state.running && state.deadlineAt !== null && state.deadlineAt <= Date.now()) finishPhase();
   syncTicker();
   render();
+  offerSettings();
   if (saved && saved.fromBuiltin) save();
 })();

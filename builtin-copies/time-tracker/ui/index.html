@@ -15,8 +15,6 @@
       .total { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
       .total-label { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--fg), 0.45); }
       .total-value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-      .gear { align-self: flex-start; border: 0; background: transparent; color: rgba(var(--fg), 0.4); cursor: pointer; padding: 0 2px; font-size: 13px; border-radius: 4px; }
-      .gear:hover { color: rgba(var(--fg), 0.85); background: rgba(var(--fg), 0.08); }
       .active { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; background: rgba(var(--fg), 0.05);
         border: 1px solid rgba(var(--fg), 0.08); flex-shrink: 0; min-width: 0; }
       .active-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
@@ -66,13 +64,6 @@
       .empty-text { margin: 0; font-size: 12px; line-height: 1.4; color: rgba(var(--fg), 0.42); }
       .cta { appearance: none; border: 1px solid rgba(var(--fg), 0.14); background: rgba(var(--fg), 0.05); color: rgba(var(--fg), 0.8); font-size: 12px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
       .cta:hover { background: rgba(var(--fg), 0.09); border-color: rgba(var(--fg), 0.22); }
-      .settings { position: absolute; inset: 0; display: none; box-sizing: border-box; padding: 12px 14px; font-size: 13px;
-        background: var(--inset-bg, rgba(0, 0, 0, 0.6)); backdrop-filter: blur(8px); }
-      .settings.open { display: block; }
-      .settings label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
-      .settings select, .settings input { font: inherit; color: inherit; background: rgba(var(--fg), 0.08); border: 1px solid rgba(var(--fg), 0.18); border-radius: 6px; padding: 2px 6px; }
-      .settings input { width: 56px; }
-      .settings .done { color: inherit; padding: 3px 12px; cursor: pointer; background: rgba(var(--fg), 0.08); border: 1px solid rgba(var(--fg), 0.18); border-radius: 6px; }
     </style>
   </head>
   <body>

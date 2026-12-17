@@ -1,6 +1,7 @@
 // Copy of the built-in Stocks (extensions/stocks). Same watchlist, Yahoo
-// quotes and detail panel. The watchlist is edited behind the gear and kept
-// with kavibay.storage; quotes come through the `chart` endpoint in api.json.
+// quotes and detail panel. The watchlist is set in the card menu's Settings
+// popover like the original's and kept with kavibay.storage; quotes come
+// through the `chart` endpoint in api.json.
 
 const MAX_SYMBOLS = 8;
 const POLL_MS = 5 * 60000;
@@ -256,13 +257,16 @@ async function save() {
     // Not remembered, still shown.
   }
 }
-$("gear").addEventListener("click", () => {
-  $("symbols").value = symbols.join(", ");
-  $("settings").classList.add("open");
-});
-$("done").addEventListener("click", () => {
-  const next = normalizeSymbols($("symbols").value.split(","));
-  $("settings").classList.remove("open");
+// The card menu's Settings popover, same field as the original.
+const SETTINGS_FIELDS = {
+  symbols: { type: "string", label: "Watchlist symbols", default: "AAPL, MSFT, GOOGL, BTC-USD" },
+};
+function offerSettings() {
+  kavibay.settings.define(SETTINGS_FIELDS, { symbols: symbols.join(", ") });
+}
+kavibay.settings.onChange((values) => {
+  const next = fromConfig(values);
+  offerSettings();
   if (next.join() === symbols.join()) return;
   symbols = next;
   if (!symbols.includes(expanded)) {
@@ -272,6 +276,7 @@ $("done").addEventListener("click", () => {
   void save();
   void loadQuotes();
 });
+offerSettings();
 
 setInterval(() => void loadQuotes(), POLL_MS);
 
@@ -284,9 +289,11 @@ setInterval(() => void loadQuotes(), POLL_MS);
   }
   if (saved && saved.fromBuiltin) {
     symbols = fromConfig(saved.fromBuiltin.config);
+    offerSettings();
     await save();
   } else if (saved && Array.isArray(saved.symbols)) {
     symbols = normalizeSymbols(saved.symbols);
+    offerSettings();
   }
   void loadQuotes();
 })();

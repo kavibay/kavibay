@@ -1,5 +1,5 @@
 // Copy of the built-in Clock (extensions/clock). Same look, same settings; the
-// settings live behind the gear in the corner instead of the card menu.
+// card menu's "Settings" opens them, like the original's.
 
 const DEFAULTS = {
   locale: "de-DE",
@@ -72,23 +72,32 @@ function render() {
   dateEl.hidden = date === null;
 }
 
-// --- settings behind the gear ---
+// --- settings: the card menu's Settings popover, same fields as the original ---
 
-const panel = document.getElementById("settings");
-const fields = {
-  locale: document.getElementById("locale"),
-  hour12: document.getElementById("hour12"),
-  showSeconds: document.getElementById("showSeconds"),
-  dateStyle: document.getElementById("dateStyle"),
-  timeZone: document.getElementById("timeZone"),
+const SETTINGS_FIELDS = {
+  locale: {
+    type: "select", label: "Language", default: "de-DE",
+    options: [{ value: "de-DE", label: "Deutsch" }, { value: "en-US", label: "English" }],
+  },
+  hour12: { type: "boolean", label: "12-hour clock", default: false },
+  showSeconds: { type: "boolean", label: "Show seconds", default: true },
+  dateStyle: {
+    type: "select", label: "Date style", default: "long",
+    options: [{ value: "long", label: "Long" }, { value: "short", label: "Short" }, { value: "none", label: "No date" }],
+  },
+  timeZone: {
+    type: "select", label: "Timezone", default: "system",
+    options: [
+      ["system", "System"], ["Europe/Berlin", "Berlin"], ["Europe/London", "London"], ["Europe/Paris", "Paris"],
+      ["UTC", "UTC"], ["America/New_York", "New York"], ["America/Chicago", "Chicago"], ["America/Denver", "Denver"],
+      ["America/Los_Angeles", "Los Angeles"], ["America/Sao_Paulo", "São Paulo"], ["Asia/Tokyo", "Tokyo"],
+      ["Asia/Shanghai", "Shanghai"], ["Asia/Kolkata", "Kolkata"], ["Australia/Sydney", "Sydney"], ["Pacific/Auckland", "Auckland"],
+    ].map(([value, label]) => ({ value, label })),
+  },
 };
 
-function fillFields() {
-  fields.locale.value = settings.locale;
-  fields.hour12.checked = settings.hour12;
-  fields.showSeconds.checked = settings.showSeconds;
-  fields.dateStyle.value = settings.dateStyle;
-  fields.timeZone.value = settings.timeZone;
+function offerSettings() {
+  kavibay.settings.define(SETTINGS_FIELDS, settings);
 }
 
 let saving = Promise.resolve();
@@ -99,20 +108,14 @@ function save() {
   return saving;
 }
 
-for (const [key, el] of Object.entries(fields)) {
-  el.addEventListener("change", () => {
-    settings = normalize({ ...settings, [key]: el.type === "checkbox" ? el.checked : el.value });
-    render();
-    void save();
-  });
-}
-
-document.getElementById("gear").addEventListener("click", () => {
-  fillFields();
-  panel.classList.add("open");
+kavibay.settings.onChange((values) => {
+  settings = normalize({ ...settings, ...values });
+  render();
+  offerSettings();
+  void save();
 });
-document.getElementById("done").addEventListener("click", () => panel.classList.remove("open"));
 
+offerSettings();
 render();
 setInterval(render, 1000);
 
@@ -127,9 +130,11 @@ setInterval(render, 1000);
     // First load after "Customize…": the original card's settings.
     settings = normalize(saved.fromBuiltin.config);
     render();
+    offerSettings();
     await save();
   } else if (saved && saved.settings) {
     settings = normalize(saved.settings);
     render();
+    offerSettings();
   }
 })();

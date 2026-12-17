@@ -1,7 +1,7 @@
 // Copy of the built-in Time Tracker (extensions/time-tracker). Same projects,
-// tasks, sessions and Today/Week/Month totals. Week and month start sit behind
-// the gear. Deleting a project asks for a second click instead of a dialog
-// (the sandbox has no dialogs).
+// tasks, sessions and Today/Week/Month totals. Week and month start are set
+// in the card menu's Settings popover, like the original's. Deleting a project
+// asks for a second click instead of a dialog (the sandbox has no dialogs).
 
 let state = TT.normalizeState(null);
 let hydrated = false;
@@ -65,7 +65,18 @@ const projects = () => state.projects.slice().sort(TT.byOrder);
 const selectedProject = () => projects().find((p) => p.id === state.selectedProjectId) || null;
 const projectTasks = () => (state.selectedProjectId ? TT.tasksForProject(state.tasks, state.selectedProjectId) : []);
 
-let settingsOpen = false;
+// The card menu's Settings popover, same fields as the original.
+const SETTINGS_FIELDS = {
+  weekStartsOn: {
+    type: "select", label: "Week starts on", default: 1,
+    options: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((label, value) => ({ value, label })),
+  },
+  monthStartsOn: { type: "number", label: "Month starts on", default: 1 },
+};
+const offerSettings = () => kavibay.settings.define(SETTINGS_FIELDS, { ...state.settings });
+kavibay.settings.onChange((values) => {
+  apply({ ...state, settings: TT.normalizeSettings({ ...state.settings, ...values }) });
+});
 let confirmDelete = null; // project id awaiting a second click
 let drag = null; // { id, x, y, pointerId, active, target, placement }
 
@@ -109,7 +120,6 @@ function render() {
   for (const [key, label] of [["today", "Today"], ["week", "Week"], ["month", "Month"]]) {
     totals.append(h("div", { class: "total" }, h("span", { class: "total-label" }, label), h("span", { class: "total-value", "data-total": key })));
   }
-  totals.append(h("button", { type: "button", class: "gear", "aria-label": "Settings", title: "Settings", onclick: () => { settingsOpen = true; render(); } }, "⚙"));
   pane.append(totals);
 
   const runningId = TT.runningTaskId(state.sessions);
@@ -165,7 +175,7 @@ function render() {
   }
 
   root.append(h("div", { class: "body" }, sidebar, pane));
-  if (settingsOpen) root.append(renderSettings());
+  offerSettings();
   renderTimes();
 
   if (focusKey) {
@@ -176,20 +186,6 @@ function render() {
       if (caret) input.setSelectionRange(caret[0], caret[1]);
     }
   }
-}
-
-function renderSettings() {
-  const week = h("select", { id: "weekStartsOn" });
-  ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].forEach((label, value) =>
-    week.append(h("option", { value: String(value), selected: value === state.settings.weekStartsOn }, label)));
-  const month = h("input", { type: "number", min: "1", max: "28", value: String(state.settings.monthStartsOn) });
-  const commit = () => apply({ ...state, settings: TT.normalizeSettings({ weekStartsOn: Number(week.value), monthStartsOn: Number(month.value) }) });
-  week.addEventListener("change", commit);
-  month.addEventListener("change", commit);
-  return h("div", { class: "settings open", role: "dialog", "aria-label": "Time Tracker settings" },
-    h("label", {}, "Week starts on", week),
-    h("label", {}, "Month starts on", month),
-    h("button", { type: "button", class: "done", onclick: () => { settingsOpen = false; render(); } }, "Done"));
 }
 
 /** Only the numbers that move with the clock. */

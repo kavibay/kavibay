@@ -264,6 +264,31 @@ Rules that follow from it:
 3. **Pop once per event.** Pops closer than ten seconds apart are merged into
    one; a widget that pops from every tick gets one pop, not a stream.
 
+### Settings: `kavibay.settings.define` and `onChange`
+
+```js
+const FIELDS = {
+  goal: { type: "number", label: "Daily goal", default: 8 },
+  unit: { type: "select", label: "Unit", default: "glass",
+          options: [{ value: "glass", label: "Glasses" }, { value: "ml", label: "Millilitres" }] },
+  sound: { type: "boolean", label: "Sound", default: true },
+};
+kavibay.settings.define(FIELDS, state.settings);   // no permission needed
+kavibay.settings.onChange((values) => {            // the person pressed Save
+  state.settings = { ...state.settings, ...values };
+  kavibay.settings.define(FIELDS, state.settings);
+  render();
+  kavibay.storage.set(state);
+});
+```
+
+Settings the person picks once and rarely changes (a goal, a unit, a time
+zone, a list of symbols) go here. The card menu's "Settings" then shows them
+in the same popover built-in widgets use, so they look and work the same.
+Field types are `string`, `number`, `boolean` and `select` (with `options`).
+Call `define` again with the current values after loading them from storage.
+Do not draw a settings view, gear or settings button inside the widget.
+
 ### Copying and links: `clipboard.write` and `open.external`
 
 ```js
@@ -311,6 +336,10 @@ render(res.data);
 
 // Bring the widget to the front (needs the background.pop permission)
 await kavibay.pop({ sound: true });
+
+// Settings in the card menu's Settings popover
+kavibay.settings.define({ goal: { type: "number", label: "Daily goal", default: 8 } }, { goal: 8 });
+kavibay.settings.onChange((values) => applySettings(values));
 
 // Copy text / open a link (need clipboard.write / open.external)
 await kavibay.clipboard.write("Hello");

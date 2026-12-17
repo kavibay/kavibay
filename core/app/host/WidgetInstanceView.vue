@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import RuntimeExtensionFrame from "../runtime/RuntimeExtensionFrame.vue";
 import ContractPackageWidget from "../extension-host/ui/ContractPackageWidget.vue";
 import CockpitWidgetSettings from "../extension-host/ui/CockpitWidgetSettings.vue";
+import ConfigForm from "../extension-host/ui/ConfigForm.vue";
+import { frameSettingsValues, type FrameSettings } from "../runtime/frameSettings";
 import WidgetPreviewShare from "../extension-host/ui/WidgetPreviewShare.vue";
 import { tauriWidgetCapabilityTransport } from "../extension-host/tauriWidgetCapabilityTransport";
 import { extensionHost, packageDefinitionId } from "../extension-host/cockpit";
@@ -215,14 +218,62 @@ const cardVars = computed(() => ({
 }));
 const surfaceVars = computed(() => surfaceStyle(appearance.value));
 
-/** The gear opens for the widget's own settings, the Appearance section, a chat grant, or several. */
-const hasSettings = computed(
+/**
+ * Every runtime package carries the connections panel as its settings, but
+ * most have no account to pick and no field to fill: the gear then opened an
+ * empty box, and a package with its own in-widget ⚙ (a built-in's copy) seemed
+ * to have lost its settings. Offered only when the panel has something in it.
+ */
+const runtimePanelHasContent = ref(false);
+watch(
+  () => [props.def.origin, props.def.id, connectionEpoch.value] as const,
+  async ([origin, id]) => {
+    if (origin !== "runtime") return;
+    const definitionId = packageDefinitionId(id);
+    const fields = definitionId ? extensionHost.registry.widget(definitionId)?.widget.configuration : undefined;
+    if (fields && Object.keys(fields).length > 0) {
+      runtimePanelHasContent.value = true;
+      return;
+    }
+    try {
+      const types = await invoke<string[]>("connections_package_types", { id });
+      runtimePanelHasContent.value = types.length > 0;
+    } catch {
+      runtimePanelHasContent.value = true;
+    }
+  },
+  { immediate: true },
+);
+
+/** What the host's settings popover would show: the widget's own panel, Appearance, a chat grant. */
+const hostSettings = computed(
   () =>
-    Boolean(props.def.settingsComponent) ||
+    (Boolean(props.def.settingsComponent) && (props.def.origin !== "runtime" || runtimePanelHasContent.value)) ||
     Boolean(contractSettingsId.value) ||
     Boolean(props.def.appearanceEditable) ||
     Boolean(props.instance.chat),
 );
+
+/**
+ * A package's own settings (`kavibay.settings.define`, e.g. a built-in's
+ * copy), drawn in the card menu's Settings popover with the same form the
+ * original uses. Saving sends the values back to the package.
+ */
+const frameSettings = ref<FrameSettings | null>(null);
+const frameSettingsSaved = ref<Record<string, unknown> | null>(null);
+const frameSettingsEpoch = ref(0);
+watch(() => props.def.runtimeEntryUrl, () => { frameSettings.value = null; });
+function onFrameSettings(next: FrameSettings | null) {
+  frameSettings.value = next;
+}
+function saveFrameSettings(saved: Record<string, unknown>) {
+  if (!frameSettings.value) return;
+  const values = frameSettingsValues(frameSettings.value, saved);
+  frameSettings.value = { ...frameSettings.value, values };
+  frameSettingsSaved.value = values;
+  frameSettingsEpoch.value += 1;
+}
+const hasSettings = computed(() => hostSettings.value || Boolean(frameSettings.value));
 
 /** Playground widgets stay square while resizing; keep normal card chrome (border). */
 const isPlayground = computed(() => props.def.playground === true);
@@ -466,13 +517,23 @@ onBeforeUnmount(() => stopShareMove?.());
       :instance-id="instance.instanceId"
       :entry-url="def.runtimeEntryUrl"
       :granted-permissions="def.grantedPermissions ?? []"
+      :settings-saved="frameSettingsSaved"
+      @settings="onFrameSettings"
     />
     <component v-else-if="def.component" :is="def.component" v-bind="widgetProps" />
     <template v-if="def.menuComponent" #menu>
       <component :is="def.menuComponent" />
     </template>
     <template v-if="hasSettings" #settings>
-      <component v-if="def.settingsComponent" :is="def.settingsComponent" />
+      <ConfigForm
+        v-if="frameSettings"
+        :key="frameSettingsEpoch"
+        :schema="frameSettings.schema"
+        :missing="[]"
+        :values="frameSettings.values"
+        @save="saveFrameSettings"
+      />
+      <component v-if="def.settingsComponent && (def.origin !== 'runtime' || runtimePanelHasContent)" :is="def.settingsComponent" />
       <ScopedInstanceId
         v-else-if="contractSettingsId"
         :id="copyStateInstanceId(def, instance.instanceId)"

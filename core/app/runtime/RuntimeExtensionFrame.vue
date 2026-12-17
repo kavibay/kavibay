@@ -15,7 +15,7 @@
  * - CI: scripts/runtimeSandboxGuard.assert.mjs greps this file for the
  *   forbidden same-origin sandbox token and requires the static attribute.
  */
-import { forwardFrameZoom } from "../host/contentZoom";
+import { forwardFrameContextMenu, forwardFrameZoom } from "../host/contentZoom";
 import "./frameViewport.css";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useWizardPreviewPicker } from "../extension-host/wizardPreviewPicker";
@@ -39,6 +39,7 @@ import { reportContentOverflow } from "../host/contentOverflow";
 import { accessProblemFor, type AccessProblem } from "./accessProblem";
 import RuntimeAccessBar from "./RuntimeAccessBar.vue";
 import { frameTheme, watchFrameTheme } from "./frameTheme";
+import { frameSettingsFrom, type FrameSettings } from "./frameSettings";
 import type { SandboxTheme } from "../extension-host/sandboxTheme";
 
 const props = defineProps<{
@@ -48,6 +49,16 @@ const props = defineProps<{
   storageExtId?: string;
   entryUrl: string;
   grantedPermissions: string[];
+  /**
+   * Settings the person saved in the card's popover; each new object is sent
+   * to the package (`kavibay.settings.onChange`).
+   */
+  settingsSaved?: Record<string, unknown> | null;
+}>();
+
+const emit = defineEmits<{
+  /** The package's declared settings (`kavibay.settings.define`), or null for none. */
+  (event: "settings", settings: FrameSettings | null): void;
 }>();
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
@@ -61,7 +72,11 @@ watch(() => props.entryUrl, () => { runId.value = crypto.randomUUID(); });
  * `accessProblem.ts`. Any successful call clears it, and so does a new run.
  */
 const accessProblem = ref<AccessProblem | null>(null);
-watch(runId, () => { accessProblem.value = null; });
+watch(runId, () => { accessProblem.value = null; emit("settings", null); });
+watch(() => props.settingsSaved, (values) => {
+  // The saved values arrive as a Vue proxy, which postMessage cannot clone.
+  if (values) postToExt({ type: "kavibay.ext.settings.values", values: JSON.parse(JSON.stringify(values)) });
+});
 function noteAccess(result: HttpCallResult) {
   accessProblem.value = result.ok ? null : accessProblemFor(result.code);
 }
@@ -165,6 +180,7 @@ function onMessage(event: MessageEvent) {
   const frameWin = iframeRef.value?.contentWindow;
   if (!frameWin || event.source !== frameWin) return;
   if (forwardFrameZoom(iframeRef.value, event)) return;
+  if (forwardFrameContextMenu(iframeRef.value, event)) return;
   if (!isExtToHost(event.data)) return;
 
   const message = event.data;
@@ -228,6 +244,11 @@ function onMessage(event: MessageEvent) {
    * Reported for this frame, never for whichever id the payload claims, for the
    * same reason faults are.
    */
+  if (message.type === "kavibay.ext.settings.define") {
+    emit("settings", frameSettingsFrom(message.fields, message.values));
+    return;
+  }
+
   if (message.type === "kavibay.ext.content-size") {
     reportContentOverflow(iframeRef.value, message.height);
     return;

@@ -29,6 +29,36 @@ export function forwardFrameZoom(frame: HTMLIFrameElement | null, event: Message
   return true;
 }
 
+/**
+ * A click inside a package frame never reaches the host document, so an open
+ * card menu would not hear it. The host re-sends it as this event on the
+ * iframe element (bubbling), and cards close their overlays on it.
+ */
+export const FRAME_POINTERDOWN_EVENT = "kavibay:frame-pointerdown";
+
+/**
+ * A right-click inside a package frame (`frameGestures.js`) becomes a
+ * `contextmenu` on the iframe element, so the card opens its menu there just
+ * as it does for a built-in widget. Frame coordinates are mapped through the
+ * iframe's box, which includes the card's content scale.
+ */
+export function forwardFrameContextMenu(frame: HTMLIFrameElement | null, event: MessageEvent): boolean {
+  if (!frame?.contentWindow || event.source !== frame.contentWindow) return false;
+  if (event.data?.type !== "kavibay.ext.contextmenu") return false;
+  const { x, y } = event.data as { x?: unknown; y?: unknown };
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return true;
+  const box = frame.getBoundingClientRect();
+  const scaleX = frame.clientWidth > 0 ? box.width / frame.clientWidth : 1;
+  const scaleY = frame.clientHeight > 0 ? box.height / frame.clientHeight : 1;
+  frame.dispatchEvent(new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    clientX: box.left + x * scaleX,
+    clientY: box.top + y * scaleY,
+  }));
+  return true;
+}
+
 /** Same scale and persistence callback for native content, iframe content and resizing. */
 export function installContentZoom(
   root: HTMLElement,

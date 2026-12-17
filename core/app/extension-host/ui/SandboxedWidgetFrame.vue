@@ -21,7 +21,7 @@
  * - CI: scripts/extensionHostSandboxGuard.assert.mjs greps this file for all of
  *   the above.
  */
-import { forwardFrameZoom } from "../../host/contentZoom";
+import { forwardFrameContextMenu, forwardFrameZoom } from "../../host/contentZoom";
 import "../../runtime/frameViewport.css";
 import { useWizardPreviewPicker } from "../wizardPreviewPicker";
 import { packageFrameUrl } from "../../runtime/packageFrameUrl";
@@ -104,6 +104,7 @@ function onMessage(event: MessageEvent) {
   const frameWin = iframeRef.value?.contentWindow;
   if (!frameWin || event.source !== frameWin) return;
   if (forwardFrameZoom(iframeRef.value, event)) return;
+  if (forwardFrameContextMenu(iframeRef.value, event)) return;
 
   /**
    * How much taller the package's content is than the box it was given.
