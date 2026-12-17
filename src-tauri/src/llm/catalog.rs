@@ -574,16 +574,16 @@ mod tests {
         }
     }
 
-    /// Alex's call: GPT-6.1 Terra is the plan model new users start on, for
-    /// its price-performance. The setup card preselects a provider's
-    /// authoring default, so this flag is that decision.
+    /// Maintainer's call: GPT-6.2 Sol is the plan model new users start on,
+    /// as the go-to model for coding and agents. The setup card preselects a
+    /// provider's authoring default, so this flag is that decision.
     #[test]
-    fn the_chatgpt_plan_recommends_terra() {
+    fn the_chatgpt_plan_recommends_sol() {
         let defaults: Vec<&str> = models()
             .iter()
             .filter(|m| m.provider == LlmProvider::Chatgpt && m.authoring_default)
             .map(|m| m.api_id.as_str())
             .collect();
-        assert_eq!(defaults, ["chatgpt/gpt-6.1-terra"]);
+        assert_eq!(defaults, ["chatgpt/gpt-6.2-sol"]);
     }
 }

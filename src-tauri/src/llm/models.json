@@ -338,7 +338,6 @@
         "webSearch"
       ],
       "authoring": true,
-      "authoringDefault": true,
       "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
       "effortLevels": [
         "low",
@@ -413,6 +412,7 @@
         "webSearch"
       ],
       "authoring": true,
+      "authoringDefault": true,
       "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
       "effortLevels": [
         "low",

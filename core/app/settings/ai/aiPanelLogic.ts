@@ -261,7 +261,7 @@ export function connectedProvider(
  * The model the setup card preselects for a provider that just connected.
  *
  * The user's own quick-model pick when it is a usable model of this provider;
- * otherwise the catalog's recommended one (its authoring default, GPT-6.1 Terra
+ * otherwise the catalog's recommended one (its authoring default, GPT-6.2 Sol
  * for the ChatGPT plan); otherwise the first usable. Null when the provider has
  * nothing usable.
  */
