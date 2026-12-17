@@ -30,19 +30,18 @@
       .prose li[data-checked="true"] { opacity: 0.5; text-decoration: line-through; }
       .prose a { color: #9ecbff; text-decoration: underline; cursor: pointer; }
       .prose code { padding: 0 3px; border-radius: 4px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); font-family: ui-monospace, monospace; font-size: 0.92em; }
-      .corner { position: absolute; top: -2px; right: 0; display: flex; gap: 2px; opacity: 0; transition: opacity 0.12s ease; z-index: 2; }
-      .notes:hover .corner, .corner:focus-within { opacity: 1; }
-      .corner .btn { padding: 4px 6px; font-size: 11px; }
       .toast { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); pointer-events: none; }
+      /* Right-click on a selection, like the built-in's menu. It stays inside the frame, so it wraps when the card is narrow. */
+      .sel-menu.list { flex-direction: column; flex-wrap: nowrap; }
+      .sel-menu.list .btn { text-align: left; padding: 6px 8px; }
+      .sel-menu { position: fixed; z-index: 50; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 8px; box-sizing: border-box;
+        max-width: calc(100vw - 8px); background: rgba(24, 24, 28, 0.96); border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.12);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
       [hidden] { display: none !important; }
     </style>
   </head>
   <body>
     <div class="notes" id="root">
-      <div class="corner" id="corner">
-        <button type="button" class="btn" id="toggleToolbar" title="Show formatting">Aa</button>
-        <button type="button" class="btn" id="copyMd" title="Copy as Markdown">Copy</button>
-      </div>
       <div class="toolbar" id="toolbar" hidden></div>
       <div class="link-pop" id="linkPop" hidden>
         <input class="link-input" id="linkInput" type="url" placeholder="https://…" aria-label="Link URL" />
@@ -57,6 +56,7 @@
         <div class="prose" id="editor" contenteditable="true" spellcheck="true"></div>
       </div>
       <div class="toast" id="toast" hidden></div>
+      <div class="sel-menu" id="selMenu" role="menu" hidden></div>
     </div>
     <script src="@kavibay/runtime.js"></script>
     <script src="markdown.js"></script>
