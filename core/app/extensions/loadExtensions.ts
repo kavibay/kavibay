@@ -2,6 +2,7 @@ import type { ExtensionActionContext, RegisteredExtension } from "@sdk/types";
 import { extensionHostWidgets } from "../extension-host/cockpit";
 import { copyConnections, disposeConnections } from "../settings/credentials/connections";
 import { forgetWidgetChat } from "../host/widgetChatSessions";
+import { overrideFor } from "../runtime/builtinOverride";
 
 /**
  * Every first-party extension, as the extension host contributes it
@@ -22,6 +23,21 @@ export function listExtensions(): RegisteredExtension[] {
 /** Lookup by manifest id. */
 export function getExtension(id: string): RegisteredExtension | undefined {
   return extensionRegistry.find((ext) => ext.id === id);
+}
+
+/**
+ * The built-in behind a card of `typeId`, or undefined when a customized copy
+ * stands in for it (see `runtime/builtinOverride.ts`).
+ *
+ * Use this, not `getExtension`, wherever the question is about a placed card:
+ * lifecycle hooks, inline views, instance actions, search text. A card showing
+ * the copy must not also run the built-in's hooks against an instance it no
+ * longer renders. Questions about the extension itself (its palette actions,
+ * the Wizard, the Gallery) keep using `getExtension`.
+ */
+export function getInstanceExtension(typeId: string): RegisteredExtension | undefined {
+  if (overrideFor(typeId) !== undefined) return undefined;
+  return getExtension(typeId);
 }
 
 /**

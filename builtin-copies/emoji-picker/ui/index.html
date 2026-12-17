@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Emoji Picker</title>
+    <style>
+      html, body { margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: rgba(var(--fg-rgb, 232, 232, 234), 0.92); }
+      .emoji { position: relative; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: 100%; min-width: 0; }
+      .search { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.12); border-radius: 8px;
+        background: rgba(0, 0, 0, 0.25); color: rgba(var(--fg-rgb, 232, 232, 234), 0.95); font: inherit; font-size: 13px; outline: none; }
+      .search:focus { border-color: rgba(var(--fg-rgb, 232, 232, 234), 0.28); }
+      .search::placeholder { color: rgba(var(--fg-rgb, 232, 232, 234), 0.35); }
+      .cats { display: flex; flex-wrap: wrap; gap: 6px; }
+      .cat { flex: 1; min-width: 0; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: 14px; line-height: 1; cursor: pointer; }
+      .cat:hover:not(:disabled) { background: rgba(var(--fg-rgb, 232, 232, 234), 0.06); }
+      .cat.active { background: rgba(var(--fg-rgb, 232, 232, 234), 0.12); border-color: rgba(var(--fg-rgb, 232, 232, 234), 0.14); }
+      .cat:disabled { opacity: 0.3; cursor: default; }
+      .label { margin: 0 0 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(var(--fg-rgb, 232, 232, 234), 0.4); }
+      .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-height: 220px; overflow-y: auto; padding: 2px 8px 2px 2px; }
+      .grid.recent { max-height: none; overflow: visible; margin-bottom: 2px; }
+      .cell { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; padding: 0; border: none; border-radius: 6px;
+        background: transparent; font-size: 20px; line-height: 1; cursor: pointer; user-select: none; touch-action: manipulation; }
+      .cell:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); }
+      .cell.copied { background: rgba(var(--fg-rgb, 232, 232, 234), 0.14); }
+      .empty { grid-column: 1 / -1; margin: 12px 0; text-align: center; font-size: 12px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.4); }
+      .status { margin: 0; min-height: 14px; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.4); }
+      .status.copied { color: rgba(var(--fg-rgb, 232, 232, 234), 0.75); }
+      .tones { position: absolute; left: 8px; right: 8px; bottom: 28px; box-sizing: border-box; display: flex; gap: 4px; padding: 6px; border-radius: 10px; z-index: 5;
+        border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.14); background: rgba(var(--surface-bg-rgb, 20, 20, 24), 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+      .tone { flex: 1 1 0; min-width: 0; height: 34px; border: none; border-radius: 6px; background: transparent; font-size: 20px; cursor: pointer; }
+      .tone:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.1); }
+      .close { flex: none; width: 28px; border: none; border-radius: 6px; background: transparent; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); font-size: 16px; cursor: pointer; }
+      .close:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.1); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="emoji">
+      <input id="search" class="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search emoji…" aria-label="Search emoji" />
+      <div class="cats" id="cats" role="tablist" aria-label="Categories"></div>
+      <div id="recentSection" hidden>
+        <p class="label">Recent</p>
+        <div class="grid recent" id="recentGrid"></div>
+      </div>
+      <div class="grid" id="grid" role="listbox" aria-label="Emoji"></div>
+      <p class="status" id="status">Tap to copy · hold for skin tone</p>
+      <div class="tones" id="tones" role="dialog" aria-label="Skin tone" hidden></div>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

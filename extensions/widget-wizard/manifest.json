@@ -1,7 +1,7 @@
 {
   "format": "contract",
   "name": "widget-wizard",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "displayName": "Widget Wizard",
   "description": "Describe a widget in plain language and watch it get built.",
   "author": "kavibay",

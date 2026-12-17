@@ -56,6 +56,14 @@ of as a card, and Ctrl+Enter puts it on the desk — for something used briefly,
 like a calculator. A value the host cannot use falls back to its own default
 instead of failing the package.
 
+`"appearance"` gives the card a look of its own: `background` and `accent`
+(`#rrggbb`), `opacity` (0–1), `blur` (px), `radius` (px), `shadow` (boolean),
+and `editable: true` to let each card change it in its settings. A solid
+background drops the glass and hands your frame a matching ink as `--fg-rgb`.
+Which colours to use, and how to write text so it follows them, is in the house
+style under "Colouring the whole card". The same key works in a contract
+package's `ui`.
+
 `defaultSize` applies to the *first* card of your package. After someone resizes
 one, the host reuses that size for every later one, so treat the manifest value
 as an opening guess rather than the size people will see.
@@ -92,9 +100,12 @@ Your frame is also sandboxed with `allow-scripts` and nothing else, so:
   never runs, and the browser logs nothing at all. Give the button a `click`
   listener and the input a `keydown` listener for Enter. `<form>` as a *layout*
   wrapper is fine; only submitting it is not.
-- **No pop-ups or navigation.** `window.open`, `target="_blank"` and setting
-  `location` do nothing, so a widget cannot send someone to a web page. Do not
-  render links that look clickable.
+- **No pop-ups or navigation.** Setting `location` does nothing. A widget that
+  links to web pages declares `open.external` (below); then `<a href="https://…">`,
+  `window.open(url)` and `kavibay.openExternal(url)` open the person's browser.
+  Without it, do not render links that look clickable.
+- **No `navigator.clipboard`.** It is blocked in the sandbox. A widget that
+  copies text declares `clipboard.write` and calls `kavibay.clipboard.write(text)`.
 
 These are silent failures in a browser sense: an inline script simply never
 runs, a submit handler is simply never called, and the widget renders as an
@@ -253,6 +264,49 @@ Rules that follow from it:
 3. **Pop once per event.** Pops closer than ten seconds apart are merged into
    one; a widget that pops from every tick gets one pop, not a stream.
 
+### Settings: `kavibay.settings.define` and `onChange`
+
+```js
+const FIELDS = {
+  goal: { type: "number", label: "Daily goal", default: 8 },
+  unit: { type: "select", label: "Unit", default: "glass",
+          options: [{ value: "glass", label: "Glasses" }, { value: "ml", label: "Millilitres" }] },
+  sound: { type: "boolean", label: "Sound", default: true },
+};
+kavibay.settings.define(FIELDS, state.settings);   // no permission needed
+kavibay.settings.onChange((values) => {            // the person pressed Save
+  state.settings = { ...state.settings, ...values };
+  kavibay.settings.define(FIELDS, state.settings);
+  render();
+  kavibay.storage.set(state);
+});
+```
+
+Settings the person picks once and rarely changes (a goal, a unit, a time
+zone, a list of symbols) go here. The card menu's "Settings" then shows them
+in the same popover built-in widgets use, so they look and work the same.
+Field types are `string`, `number`, `boolean` and `select` (with `options`).
+Call `define` again with the current values after loading them from storage.
+Do not draw a settings view, gear or settings button inside the widget.
+
+### Copying and links: `clipboard.write` and `open.external`
+
+```js
+await kavibay.clipboard.write(text);            // needs clipboard.write
+await kavibay.openExternal("https://github.com"); // needs open.external
+```
+
+- Call both from a click, never on load or from a timer. Each costs the
+  person a review step when they enable the widget, so declare it only when a
+  control in the widget needs it.
+- Only `https:` links open. Other schemes (`http:`, `file:`, app links such as
+  `spotify:`) are refused, and so is a second link within one second.
+- Both reject with `permission denied: …` when the permission is missing, and
+  with a short message when the host could not do it; show a hint rather than
+  letting the click fail silently.
+- In the Wizard preview, before the widget is enabled, copying works and links
+  do not open.
+
 ## What you get
 
 Load the runtime SDK from the host and put your own script after it:
@@ -268,7 +322,7 @@ your own by that name is not loaded, and a hand-written stand-in defines
 nothing — `kavibay` stays undefined and every call throws a `ReferenceError` on
 the first click, with a widget that renders perfectly and does nothing.
 
-It gives you three things:
+It gives you these:
 
 ```js
 // Per-instance storage (needs the storage.instance permission)
@@ -282,6 +336,14 @@ render(res.data);
 
 // Bring the widget to the front (needs the background.pop permission)
 await kavibay.pop({ sound: true });
+
+// Settings in the card menu's Settings popover
+kavibay.settings.define({ goal: { type: "number", label: "Daily goal", default: 8 } }, { goal: 8 });
+kavibay.settings.onChange((values) => applySettings(values));
+
+// Copy text / open a link (need clipboard.write / open.external)
+await kavibay.clipboard.write("Hello");
+await kavibay.openExternal("https://example.com");
 ```
 
 Storage is namespaced to your package **and** the widget instance, so two copies

@@ -31,8 +31,16 @@ use super::limits::{clamp_daily_budget, DEFAULT_DAILY_BUDGET};
 /// `network.client` (raw fetch) stays reserved and unimplemented — see the
 /// design, section 3. `background.pop` keeps a widget running while the
 /// cockpit is hidden and lets it raise the window; the frontend enforces it,
-/// because showing the window is a frontend call either way.
-const GRANTABLE: &[&str] = &["storage.instance", "network.declared", "background.pop"];
+/// because showing the window is a frontend call either way. The same holds for
+/// `clipboard.write` and `open.external`: the frame cannot reach either, the
+/// host writes the clipboard or opens the https link on its behalf.
+const GRANTABLE: &[&str] = &[
+    "storage.instance",
+    "network.declared",
+    "background.pop",
+    "clipboard.write",
+    "open.external",
+];
 
 /// What a contract package was allowed to read, and which actions it may call.
 ///
@@ -131,6 +139,15 @@ pub struct InstallRecord {
     /// granted per package and separately from the permission itself.
     #[serde(default)]
     pub granted_credentials: Vec<String>,
+    /// The built-in widget this package currently stands in for, when the
+    /// person turned that on. Cards of that built-in then show this package.
+    ///
+    /// Only ever the package's own `basedOn.builtin`, and at most one package
+    /// per built-in — both enforced by `runtime_extensions_override_set` and
+    /// again by `normalize`. It grants nothing: the copy runs with exactly the
+    /// permissions above, never with the built-in's host capabilities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces_builtin: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -220,6 +237,16 @@ fn normalize(records: Vec<InstallRecord>) -> Vec<InstallRecord> {
             grant.approved.dedup();
         }
         by_id.insert(record.id.clone(), record);
+    }
+    // One stand-in per built-in. Kept in id order so a hand-edited file with two
+    // claims resolves the same way every time rather than by file order.
+    let mut claimed: BTreeSet<String> = BTreeSet::new();
+    for record in by_id.values_mut() {
+        if let Some(builtin) = record.replaces_builtin.take() {
+            if super::drafts::is_valid_package_id(&builtin) && claimed.insert(builtin.clone()) {
+                record.replaces_builtin = Some(builtin);
+            }
+        }
     }
     by_id.into_values().collect()
 }
@@ -604,6 +631,77 @@ pub fn runtime_extensions_installs_list(app: AppHandle) -> Result<Vec<InstallRec
     load(&app)
 }
 
+/// Why `package_id` may not stand in for `builtin`, or `None` when it may.
+///
+/// Pure so the rules are tested without an app: the package must be installed
+/// and enabled, and its manifest on disk must name this very built-in. The
+/// manifest is read by the caller, never taken from the frontend.
+fn override_refusal(
+    records: &[InstallRecord],
+    package_id: &str,
+    builtin: &str,
+    based_on: Option<&super::BasedOn>,
+) -> Option<&'static str> {
+    if based_on.map(|origin| origin.builtin.as_str()) != Some(builtin) {
+        return Some("not_based_on_builtin");
+    }
+    // Contract copies are fine too: their `ctx.data`, config and account
+    // bindings live under `<package>~<card>` (`copyStateInstanceId` in
+    // `builtinOverride.ts`), never in the built-in's own cells.
+    match records.iter().find(|record| record.id == package_id) {
+        None => Some("not_installed"),
+        Some(record) if !record.enabled => Some("not_enabled"),
+        Some(_) => None,
+    }
+}
+
+/// Sets which package stands in for one built-in widget, or clears it.
+///
+/// `id: None` is "Reset to original": the built-in's cards show the built-in
+/// again with its own data, which was never touched. The package itself stays
+/// installed as an ordinary custom widget.
+///
+/// Whether `builtin` names a real built-in, and one that may be replaced, is
+/// the frontend's to know (Rust does not see the bundled registry). What Rust
+/// guarantees is that a package can only ever claim the built-in its own
+/// manifest names, and that the claim carries no permission with it.
+#[tauri::command(rename_all = "camelCase")]
+pub fn runtime_extensions_override_set(
+    app: AppHandle,
+    builtin: String,
+    id: Option<String>,
+) -> Result<Vec<InstallRecord>, String> {
+    let builtin = builtin.trim().to_string();
+    if !super::drafts::is_valid_package_id(&builtin) {
+        return Err("invalid_builtin".into());
+    }
+    let id = id.map(|id| id.trim().to_string());
+    let mut records = load(&app)?;
+    if let Some(package_id) = id.as_deref() {
+        if !super::drafts::is_valid_package_id(package_id) {
+            return Err("invalid_package_id".into());
+        }
+        let manifest = contract_manifest(&app, package_id);
+        let based_on = manifest
+            .as_ref()
+            .and_then(|raw| super::parse_based_on(raw).ok().flatten());
+        if let Some(refusal) = override_refusal(&records, package_id, &builtin, based_on.as_ref()) {
+            return Err(refusal.into());
+        }
+    }
+    for record in records.iter_mut() {
+        if record.replaces_builtin.as_deref() == Some(builtin.as_str()) {
+            record.replaces_builtin = None;
+        }
+        if Some(record.id.as_str()) == id.as_deref() {
+            record.replaces_builtin = Some(builtin.clone());
+        }
+    }
+    let records = normalize(records);
+    save(&app, &records)?;
+    Ok(records)
+}
+
 /// Enables or disables one package.
 ///
 /// Enabling replaces the grants with the intersection of what the manifest asks
@@ -731,6 +829,14 @@ pub fn runtime_extensions_installs_set(
         }
     }
 
+    // Enabling and disabling do not decide whether the package stands in for a
+    // built-in; that is its own switch. A disabled stand-in is simply not used,
+    // and re-enabling brings it back where it was.
+    let replaces_builtin = records
+        .iter()
+        .find(|record| record.id == id)
+        .and_then(|record| record.replaces_builtin.clone());
+
     records.retain(|record| record.id != id);
     records.push(InstallRecord {
         id,
@@ -739,6 +845,7 @@ pub fn runtime_extensions_installs_set(
         contract_grant,
         api_hash,
         granted_credentials,
+        replaces_builtin,
     });
     let records = normalize(records);
     save(&app, &records)?;
@@ -843,6 +950,7 @@ mod tests {
             contract_grant: None,
             api_hash: None,
             granted_credentials: Vec::new(),
+            replaces_builtin: None,
         }
     }
 
@@ -1106,6 +1214,8 @@ mod tests {
         assert!(is_grantable("storage.instance"));
         assert!(is_grantable("network.declared"));
         assert!(is_grantable("background.pop"));
+        assert!(is_grantable("clipboard.write"));
+        assert!(is_grantable("open.external"));
         // Reserved and unimplemented — a manifest asking for it gets nothing.
         assert!(!is_grantable("network.client"));
         assert!(!is_grantable("backend.sidecar"));
@@ -1161,5 +1271,61 @@ mod tests {
         let normalized = normalize(vec![record("a", false, &["storage.instance"])]);
         assert_eq!(normalized.len(), 1);
         assert!(!normalized[0].enabled);
+    }
+
+    fn origin(builtin: &str) -> crate::runtime_extensions::BasedOn {
+        crate::runtime_extensions::BasedOn {
+            builtin: builtin.into(),
+            version: "1.0.0".into(),
+        }
+    }
+
+    /// A package can only stand in for the built-in its own manifest names,
+    /// and only while it is installed and enabled.
+    #[test]
+    fn override_needs_the_matching_origin_and_an_enabled_install() {
+        let records = vec![record("clock-custom", true, &[]), record("off", false, &[])];
+        let clock = origin("clock");
+        assert_eq!(
+            override_refusal(&records, "clock-custom", "clock", Some(&clock)),
+            None
+        );
+        assert_eq!(
+            override_refusal(&records, "clock-custom", "notes", Some(&clock)),
+            Some("not_based_on_builtin")
+        );
+        assert_eq!(
+            override_refusal(&records, "clock-custom", "clock", None),
+            Some("not_based_on_builtin")
+        );
+        assert_eq!(
+            override_refusal(&records, "off", "clock", Some(&clock)),
+            Some("not_enabled")
+        );
+        assert_eq!(
+            override_refusal(&records, "missing", "clock", Some(&clock)),
+            Some("not_installed")
+        );
+    }
+
+    /// Two claims on one built-in in a hand-edited file: one wins, by id order,
+    /// and a malformed built-in id is dropped.
+    #[test]
+    fn normalize_keeps_one_stand_in_per_builtin() {
+        let mut a = record("a-clock", true, &[]);
+        a.replaces_builtin = Some("clock".into());
+        let mut b = record("b-clock", true, &[]);
+        b.replaces_builtin = Some("clock".into());
+        let mut c = record("c", true, &[]);
+        c.replaces_builtin = Some("../x".into());
+        let normalized = normalize(vec![b, c, a]);
+        let claims: Vec<_> = normalized
+            .iter()
+            .map(|r| (r.id.as_str(), r.replaces_builtin.as_deref()))
+            .collect();
+        assert_eq!(
+            claims,
+            vec![("a-clock", Some("clock")), ("b-clock", None), ("c", None)]
+        );
     }
 }

@@ -3,6 +3,7 @@
  */
 import { isKnownRuntimePermission } from "./permissions";
 import type {
+  BasedOn,
   RuntimeManifest,
   ValidateErr,
   ValidateOk,
@@ -96,6 +97,28 @@ export function draftPreviewHost(id: string): string {
   return `__draft__${id}`;
 }
 
+/** Longest `basedOn.version` accepted; mirrors `BASED_ON_VERSION_MAX` in Rust. */
+const BASED_ON_VERSION_MAX = 64;
+
+/**
+ * Read the optional top-level `basedOn` of a package manifest.
+ *
+ * `undefined` when absent, `null` when present but malformed (the package is
+ * then rejected — fail-closed, like every other field). Mirrors
+ * `parse_based_on` in `src-tauri/src/runtime_extensions/mod.rs`.
+ */
+export function parseBasedOn(raw: Record<string, unknown>): BasedOn | null | undefined {
+  if (!("basedOn" in raw)) return undefined;
+  const value = raw.basedOn;
+  if (!isPlainObject(value)) return null;
+  if (Object.keys(value).some((key) => key !== "builtin" && key !== "version")) return null;
+  const { builtin, version } = value;
+  if (typeof builtin !== "string" || !isValidPackageId(builtin)) return null;
+  if (typeof version !== "string" || version.length === 0) return null;
+  if (version.length > BASED_ON_VERSION_MAX) return null;
+  return { builtin, version };
+}
+
 /**
  * Validate a raw `manifest.json` value for folder `folderName`.
  * Fail-closed: id mismatch, unsafe paths, unknown permissions, missing entry,
@@ -185,6 +208,13 @@ export function validateRuntimeManifest(
 
   if (typeof raw.description === "string") {
     manifest.description = raw.description;
+  }
+  const basedOn = parseBasedOn(raw);
+  if (basedOn === null) {
+    return err("invalid_based_on");
+  }
+  if (basedOn) {
+    manifest.basedOn = basedOn;
   }
   if (typeof raw.icon === "string" && raw.icon.length > 0) {
     const iconPathErr = assertSafePackageRelativePath(raw.icon);

@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-family: system-ui, sans-serif;
+        color: inherit;
+      }
+      .time { margin: 0; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .seconds { opacity: 0.4; font-weight: 500; }
+      .date { margin: 4px 0 0; font-size: 13px; opacity: 0.6; }
+      .badge {
+        margin-top: 6px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10px;
+        letter-spacing: 0.04em;
+        background: rgba(120, 170, 255, 0.25);
+      }
+      button { all: unset; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <button type="button" id="toggle" title="Click to show or hide seconds">
+      <p class="time"><span id="hm">--:--</span><span id="sec" class="seconds"></span></p>
+    </button>
+    <p id="date" class="date"></p>
+    <span class="badge">customized</span>
+
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

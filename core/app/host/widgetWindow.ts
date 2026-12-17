@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { QuickEditRequest } from "@sdk";
 import type { RegisteredExtension } from "@sdk/types";
 
 /**
@@ -14,6 +15,15 @@ import type { RegisteredExtension } from "@sdk/types";
 export interface WidgetWindowRequest {
   /** Forwarded from `kavibay:run-runtime-widget`; see `WidgetFocusRequestDetail`. */
   openPackageId?: string;
+  /** Forwarded the same way; see `WidgetFocusRequestDetail.customizeBuiltin`. */
+  customizeBuiltin?: string;
+  /** A card's "What should be different?", done by the Wizard; see `quickEditBridge.ts`. */
+  quickEdit?: QuickEditRequest;
+  /**
+   * Leave the window where it is: hidden if it was not open, behind others if
+   * it was. Rust reads this; a quick edit must not pull the Wizard up.
+   */
+  background?: boolean;
   /** A palette action of the widget, run in the window where its state lives. */
   action?: string;
   args?: Record<string, string>;

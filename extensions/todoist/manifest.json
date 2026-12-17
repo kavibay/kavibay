@@ -1,0 +1,9 @@
+{
+  "format": "contract",
+  "name": "todoist",
+  "version": "1.0.0",
+  "displayName": "Todoist",
+  "description": "Todoist tasks and projects for widgets that connect a Todoist account.",
+  "author": "kavibay",
+  "engines": { "kavibay": "^0.1" }
+}

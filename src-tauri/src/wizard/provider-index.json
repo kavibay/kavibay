@@ -41,6 +41,19 @@
     "actions": []
   },
   {
+    "id": "kavibay.gmail/gmail",
+    "displayName": "Gmail",
+    "description": "Unread mail, inbox messages and reply drafts for widgets that connect a Gmail account.",
+    "queries": [
+      "counts",
+      "messages"
+    ],
+    "actions": [
+      "createReplyDraft",
+      "markRead"
+    ]
+  },
+  {
     "id": "kavibay.heart-rate/heart-rate",
     "displayName": "Heart Rate (Bluetooth)",
     "description": "Live pulse from a Bluetooth heart-rate sensor, such as a Fitbit Air sharing its heart rate.",
@@ -48,6 +61,35 @@
       "live"
     ],
     "actions": []
+  },
+  {
+    "id": "kavibay.home-assistant/home-assistant",
+    "displayName": "Home Assistant",
+    "description": "Home Assistant entities, climate and services for widgets that connect a Home Assistant instance.",
+    "queries": [
+      "climate",
+      "entities",
+      "entity"
+    ],
+    "actions": [
+      "callService",
+      "setTemperature",
+      "toggle"
+    ]
+  },
+  {
+    "id": "kavibay.jira/jira",
+    "displayName": "Jira",
+    "description": "Jira issues and projects for widgets that connect a Jira Cloud site.",
+    "queries": [
+      "myIssues",
+      "projects",
+      "search"
+    ],
+    "actions": [
+      "addComment",
+      "moveIssue"
+    ]
   },
   {
     "id": "kavibay.linear/linear",
@@ -141,6 +183,19 @@
     "actions": []
   },
   {
+    "id": "kavibay.todoist/todoist",
+    "displayName": "Todoist",
+    "description": "Todoist tasks and projects for widgets that connect a Todoist account.",
+    "queries": [
+      "projects",
+      "tasks"
+    ],
+    "actions": [
+      "completeTask",
+      "createTask"
+    ]
+  },
+  {
     "id": "kavibay.weather/weather",
     "displayName": "Weather (Open-Meteo)",
     "description": "Current weather for a chosen location.",
@@ -152,6 +207,17 @@
       "places",
       "sun",
       "temperatureHours"
+    ],
+    "actions": []
+  },
+  {
+    "id": "kavibay.web-source/web-source",
+    "displayName": "Web source (JSON / RSS)",
+    "description": "Any JSON URL or RSS/Atom feed, for widgets that read a data source without a dedicated connector.",
+    "queries": [
+      "feed",
+      "json",
+      "jsonList"
     ],
     "actions": []
   }

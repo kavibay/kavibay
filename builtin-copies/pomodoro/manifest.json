@@ -1,0 +1,15 @@
+{
+  "id": "pomodoro-custom",
+  "name": "Pomodoro (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Pomodoro. Change it in the Wizard.",
+  "basedOn": { "builtin": "pomodoro", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": 480, "y": 200 },
+    "defaultSize": { "w": 520, "h": 280 },
+    "defaultHideTitle": true
+  },
+  "commands": [],
+  "permissions": ["storage.instance"]
+}

@@ -37,6 +37,8 @@ const KNOWN_PERMISSIONS: &[&str] = &[
     "network.client",
     "network.declared",
     "background.pop",
+    "clipboard.write",
+    "open.external",
     "backend.sidecar",
 ];
 
@@ -73,6 +75,11 @@ pub struct ScannedRuntimeExtension {
     /// Content zoom the card opens at, from `ui.defaultScale` (1 = unzoomed).
     /// The host clamps it; anything non-positive is dropped here.
     pub default_scale: Option<f64>,
+    /// The card's own surface, from `ui.appearance`: an object, passed on as
+    /// written. The frontend keeps only the fields it knows and clamps them
+    /// (`normalizeWidgetAppearance`), as it does for a bundled widget, so a
+    /// second copy of those rules here could only disagree with it.
+    pub appearance: Option<Value>,
     /// Optional package-relative icon (`icon.svg` / `icon.png`).
     pub icon: Option<String>,
     pub permissions: Vec<String>,
@@ -99,6 +106,11 @@ pub struct ScannedRuntimeExtension {
     /// validated. Two reads of a file can disagree, and the one that decides
     /// what is granted must not be the later one.
     pub contract_manifest: Option<Value>,
+    /// The built-in widget this package was copied from, from the manifest's
+    /// `basedOn`. Only a claim of origin: it grants nothing, and a package only
+    /// replaces the built-in once the person turns that on
+    /// (`installs::runtime_extensions_override_set`).
+    pub based_on: Option<BasedOn>,
     /// When this package's folder was last written, ms since the epoch.
     ///
     /// A promotion renames the draft into place, so for a widget somebody made
@@ -117,6 +129,57 @@ pub struct ScannedRuntimeExtension {
 /// The separation is structural on purpose: a tool that may only write custom
 /// packages gets the custom root and `safe_join`, so it cannot *address* an
 /// installed one. That holds even when someone forgets to check.
+/// Where a customized copy of a built-in widget came from (`basedOn`).
+///
+/// `version` is the built-in's manifest version at copy time; the host compares
+/// it with the shipping one to say "the original was updated".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BasedOn {
+    pub builtin: String,
+    pub version: String,
+}
+
+/// Longest `basedOn.version` accepted. A version is shown to the person, not
+/// parsed, so the bound only keeps a hostile manifest from filling the UI.
+const BASED_ON_VERSION_MAX: usize = 64;
+
+/// Reads the optional top-level `basedOn` of either package format.
+///
+/// Fail-closed like the rest of the manifest: present but malformed is an
+/// error, never "no origin". Mirrored in `core/app/runtime/manifestValidate.ts`
+/// (`parseBasedOn`).
+pub(crate) fn parse_based_on(raw: &Value) -> Result<Option<BasedOn>, String> {
+    let Some(value) = raw.get("basedOn") else {
+        return Ok(None);
+    };
+    let invalid = || "invalid_based_on".to_string();
+    let obj = value.as_object().ok_or_else(invalid)?;
+    if obj.keys().any(|key| key != "builtin" && key != "version") {
+        return Err(invalid());
+    }
+    let builtin = obj
+        .get("builtin")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    let version = obj
+        .get("version")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    // A built-in id has the same shape as a package id: it becomes a catalog
+    // key and is compared, never joined into a path.
+    if !drafts::is_valid_package_id(builtin) {
+        return Err(invalid());
+    }
+    if version.is_empty() || version.len() > BASED_ON_VERSION_MAX {
+        return Err(invalid());
+    }
+    Ok(Some(BasedOn {
+        builtin: builtin.to_string(),
+        version: version.to_string(),
+    }))
+}
+
 /// Widget size in CSS pixels.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct WidgetSize {
@@ -252,6 +315,7 @@ fn validate_manifest_on_disk(
         padding: None,
         open_in: None,
         default_scale: None,
+        appearance: None,
         icon: None,
         permissions: Vec::new(),
         commands: Vec::new(),
@@ -259,6 +323,7 @@ fn validate_manifest_on_disk(
         api_hash: None,
         format: PackageFormat::Runtime,
         contract_manifest: None,
+        based_on: None,
     };
 
     let obj = match raw.as_object() {
@@ -298,6 +363,11 @@ fn validate_manifest_on_disk(
 
     if let Some(d) = obj.get("description").and_then(|v| v.as_str()) {
         partial.description = Some(d.to_string());
+    }
+
+    match parse_based_on(raw) {
+        Ok(based_on) => partial.based_on = based_on,
+        Err(error) => return (partial, Some(error)),
     }
 
     // Optional catalog icon (mirrors FE: unsafe/bad ext fail; missing file → no icon).
@@ -352,6 +422,7 @@ fn validate_manifest_on_disk(
         .get("defaultScale")
         .and_then(Value::as_f64)
         .filter(|scale| scale.is_finite() && *scale > 0.0);
+    partial.appearance = appearance(ui.get("appearance"));
     // Path safety via safe_join (same rules as FE assertSafePackageRelativePath).
     if let Err(e) = safe_join(package_root, entry) {
         return (partial, Some(format!("unsafe_ui_entry:{e}")));
@@ -539,6 +610,7 @@ struct PartialScan {
     padding: Option<bool>,
     open_in: Option<String>,
     default_scale: Option<f64>,
+    appearance: Option<Value>,
     icon: Option<String>,
     permissions: Vec<String>,
     commands: Vec<String>,
@@ -546,6 +618,7 @@ struct PartialScan {
     api_hash: Option<String>,
     format: PackageFormat,
     contract_manifest: Option<Value>,
+    based_on: Option<BasedOn>,
 }
 
 /// When a directory was last written, ms since the epoch.
@@ -583,6 +656,7 @@ fn scan_row(
         padding: partial.padding,
         open_in: partial.open_in.clone(),
         default_scale: partial.default_scale,
+        appearance: partial.appearance.clone(),
         icon: partial.icon.clone(),
         permissions: partial.permissions.clone(),
         commands: partial.commands.clone(),
@@ -590,6 +664,7 @@ fn scan_row(
         api_hash: partial.api_hash.clone(),
         format: partial.format,
         contract_manifest: partial.contract_manifest.clone(),
+        based_on: partial.based_on.clone(),
         updated_at,
         origin,
         status: status.into(),
@@ -616,6 +691,7 @@ fn scan_package_dir(
         padding: None,
         open_in: None,
         default_scale: None,
+        appearance: None,
         icon: None,
         permissions: Vec::new(),
         commands: Vec::new(),
@@ -626,6 +702,7 @@ fn scan_package_dir(
         // so no file means no claim to the other format.
         format: PackageFormat::Runtime,
         contract_manifest: None,
+        based_on: None,
     };
 
     let manifest_path = package_root.join("manifest.json");
@@ -673,7 +750,11 @@ fn scan_package_dir(
         // The package's own rules first: a broken `index.html` is a worse
         // failure than a broken `api.json`, and reporting the second while the
         // first is true would send somebody to the wrong file.
-        return match contract_draft_error(folder_name, package_root).or(api_error) {
+        let based_on_error = parse_based_on(&raw).err();
+        return match contract_draft_error(folder_name, package_root)
+            .or(based_on_error)
+            .or(api_error)
+        {
             Some(error) => scan_row(&partial, path_str, origin, "error", Some(error)),
             None => scan_row(&partial, path_str, origin, "ready", None),
         };
@@ -693,6 +774,12 @@ const CONTRACT_CELL: WidgetSize = WidgetSize { w: 120.0, h: 90.0 };
 
 /// `widget.defaultSize` (grid cells) as pixels. Like `ui.defaultSize`, a
 /// missing or bad value is `None` — the host default — not a broken package.
+/// `ui.appearance` when it is an object; anything else is no look of its own,
+/// the same leniency as the other optional `ui` keys.
+fn appearance(value: Option<&Value>) -> Option<Value> {
+    value.filter(|v| v.is_object()).cloned()
+}
+
 fn contract_default_size(raw: &Value) -> Option<WidgetSize> {
     let size = raw.get("widget")?.get("defaultSize")?;
     let w = size.get("w")?.as_f64()?;
@@ -764,12 +851,14 @@ fn contract_partial(
         ui_entry: "index.html".to_string(),
         default_size: contract_default_size(raw),
         default_hide_title: None,
-        // The one `ui` key a contract package carries; the rest of its `ui`
-        // block is the runtime format's vocabulary and is not read here.
+        // `chat`, `openIn` and `appearance` are the `ui` keys a contract
+        // package carries; the rest of its `ui` block is the runtime format's
+        // vocabulary and is not read here.
         chat: raw.pointer("/ui/chat").and_then(Value::as_bool),
         padding: None,
         open_in: open_in(raw.pointer("/ui/openIn")),
         default_scale: None,
+        appearance: appearance(raw.pointer("/ui/appearance")),
         // Same rules as a runtime package's icon, but a bad one is no icon
         // rather than a broken package: it is decoration, and the Wizard writes it.
         icon: raw
@@ -799,6 +888,9 @@ fn contract_partial(
         // The bytes the checks below are about. The approval dialog and the
         // loader both read this and never the file again.
         contract_manifest: Some(raw.clone()),
+        // A malformed one is reported by `scan_package_dir`, which owns the
+        // order errors are told in; here it is simply no origin.
+        based_on: parse_based_on(raw).ok().flatten(),
     };
 
     (
@@ -889,6 +981,35 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// `ui.appearance` reaches the FE as written for both formats (the FE
+    /// normalizes it); a non-object is no look at all.
+    #[test]
+    fn appearance_is_carried() {
+        let root = temp_package();
+        let look =
+            serde_json::json!({ "background": "#4a1442", "accent": "#f2a6c9", "editable": true });
+        let raw = manifest(serde_json::json!({
+            "ui": {
+                "entry": "ui/index.html",
+                "defaultOffset": { "x": 0, "y": 0 },
+                "appearance": look.clone(),
+            },
+        }));
+        let (partial, error) = validate_manifest_on_disk("demo", &root, &raw);
+        assert_eq!(error, None);
+        assert_eq!(partial.appearance, Some(look.clone()));
+
+        let contract =
+            serde_json::json!({ "format": "contract", "ui": { "appearance": look.clone() } });
+        let (partial, _) = contract_partial("sleep", &root, &contract);
+        assert_eq!(partial.appearance, Some(look));
+
+        let odd = serde_json::json!({ "format": "contract", "ui": { "appearance": "pink" } });
+        let (partial, _) = contract_partial("sleep", &root, &odd);
+        assert_eq!(partial.appearance, None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
     /// `ui.openIn` reaches the FE for both formats; an unknown value is dropped.
     #[test]
     fn open_in_panel_is_carried() {
@@ -966,6 +1087,43 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// A customized copy names the built-in it came from; the scan carries it.
+    #[test]
+    fn based_on_is_carried() {
+        let root = temp_package();
+        let raw = manifest(serde_json::json!({
+            "basedOn": { "builtin": "clock", "version": "1.0.0" },
+        }));
+        let (partial, error) = validate_manifest_on_disk("demo", &root, &raw);
+        assert_eq!(error, None);
+        assert_eq!(
+            partial.based_on,
+            Some(BasedOn {
+                builtin: "clock".into(),
+                version: "1.0.0".into()
+            })
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Present but malformed is a broken package, never "no origin".
+    #[test]
+    fn malformed_based_on_is_rejected() {
+        let root = temp_package();
+        for bad in [
+            serde_json::json!("clock"),
+            serde_json::json!({ "builtin": "clock" }),
+            serde_json::json!({ "builtin": "../clock", "version": "1.0.0" }),
+            serde_json::json!({ "builtin": "clock", "version": "" }),
+            serde_json::json!({ "builtin": "clock", "version": "1.0.0", "grant": true }),
+        ] {
+            let raw = manifest(serde_json::json!({ "basedOn": bad }));
+            let (_, error) = validate_manifest_on_disk("demo", &root, &raw);
+            assert_eq!(error.as_deref(), Some("invalid_based_on"), "{bad}");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn write_api_json(root: &Path, body: Value) {
         fs::write(root.join("api.json"), body.to_string()).unwrap();
     }
@@ -996,6 +1154,7 @@ mod tests {
             padding: None,
             open_in: None,
             default_scale: None,
+            appearance: None,
             icon: None,
             permissions: Vec::new(),
             commands: Vec::new(),
@@ -1003,6 +1162,7 @@ mod tests {
             api_hash: None,
             format: PackageFormat::Runtime,
             contract_manifest: None,
+            based_on: None,
             updated_at: None,
             origin,
             status: status.into(),

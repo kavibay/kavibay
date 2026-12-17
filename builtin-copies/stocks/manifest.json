@@ -1,0 +1,14 @@
+{
+  "id": "stocks-custom",
+  "name": "Stocks (customized)",
+  "version": "1.0.0",
+  "description": "Your own copy of the built-in Stocks watchlist. Change it in the Wizard.",
+  "basedOn": { "builtin": "stocks", "version": "1.0.0" },
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": { "x": -240, "y": 80 },
+    "defaultSize": { "w": 520, "h": 280 }
+  },
+  "commands": [],
+  "permissions": ["storage.instance", "network.declared"]
+}

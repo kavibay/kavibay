@@ -1,0 +1,28 @@
+{
+  "id": "habit-tracker",
+  "name": "Habits",
+  "version": "1.0.0",
+  "description": "Tick off habits each day and keep the streak going.",
+  "ui": {
+    "entry": "ui/index.html",
+    "defaultOffset": {
+      "x": 0,
+      "y": 0
+    },
+    "defaultSize": {
+      "w": 280,
+      "h": 190
+    },
+    "appearance": {
+      "background": "#1f5c3a",
+      "accent": "#b6e3a0",
+      "opacity": 1,
+      "blur": 0,
+      "editable": true
+    }
+  },
+  "commands": [],
+  "permissions": [
+    "storage.instance"
+  ]
+}

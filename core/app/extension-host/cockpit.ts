@@ -783,6 +783,46 @@ function definitionIdForCatalogId(catalogId: string): WidgetDefinitionId | undef
   return undefined;
 }
 
+/**
+ * What "Customize…" needs to know about a bundled widget: where its source
+ * lives and what it uses that a sandboxed copy may or may not have.
+ */
+export interface BuiltinCustomizeFacts {
+  /** `extensions/<folder>/`, where the widget's source is. */
+  folder: string;
+  /** The extension manifest's version, which a copy records in `basedOn`. */
+  version: string;
+  /** Provider ids from `requires.providers`. */
+  providers: string[];
+  /** Capability names the widget declares (`clipboard`, `alarm`, `http`, …). */
+  capabilities: string[];
+  /** The extension id its `ctx.sharedData` is kept under; a copy's seed carries those cells. */
+  sharedScope: string;
+}
+
+/** Facts for one catalog id, or undefined when it is not a bundled widget. */
+export function builtinCustomizeFacts(catalogId: string): BuiltinCustomizeFacts | undefined {
+  const definitionId = definitionIdForCatalogId(catalogId);
+  if (!definitionId) return undefined;
+  const found = registry.widget(definitionId);
+  if (!found) return undefined;
+  const extension = bundledExtensions.find((candidate) =>
+    candidate.widgets.some(
+      (widget) => bundledDefinitionId(candidate.definition.name, widget.name) === definitionId,
+    ),
+  );
+  if (!extension) return undefined;
+  return {
+    folder: extension.folder,
+    version: extension.definition.version,
+    providers: [...(found.widget.requires?.providers ?? [])].map(String),
+    capabilities: Object.entries(found.widget.capabilities ?? {})
+      .filter(([, value]) => Boolean(value))
+      .map(([name]) => name),
+    sharedScope: found.ext.id,
+  };
+}
+
 export function catalogExtensionDetail(catalogId: string): CatalogExtensionDetail | undefined {
   const definitionId = definitionIdForCatalogId(catalogId);
   if (!definitionId) return undefined;

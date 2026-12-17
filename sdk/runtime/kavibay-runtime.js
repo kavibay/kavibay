@@ -16,6 +16,8 @@
  *   const saved = await kavibay.storage.get();
  *
  *   await kavibay.pop({ sound: true });   // needs background.pop
+ *   await kavibay.clipboard.write("text");  // needs clipboard.write
+ *   await kavibay.openExternal("https://example.com");  // needs open.external
  *
  * Everything is host-mediated on purpose: your package never holds a secret,
  * never learns another package's data, and can only reach the endpoints its
@@ -368,9 +370,22 @@
     });
   }
 
+  var settingsListeners = [];
+
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.type === "kavibay.ext.settings.values" && event.source === parent) {
+      var values = data.values && typeof data.values === "object" ? data.values : {};
+      settingsListeners.slice().forEach(function (listener) {
+        try {
+          listener(values);
+        } catch (error) {
+          console.error(error);
+        }
+      });
+      return;
+    }
     if (typeof data.requestId !== "string") return;
 
     var resolver = pending[data.requestId];
@@ -430,6 +445,95 @@
         },
       );
     },
+
+    clipboard: {
+      /**
+       * Puts `text` on the clipboard. Needs `clipboard.write`. The frame
+       * cannot reach the clipboard itself (`navigator.clipboard` is blocked in
+       * the sandbox), so the host writes it.
+       */
+      write: function (text) {
+        return send({ type: "kavibay.ext.clipboard.write", text: String(text) }).then(
+          function (reply) {
+            if (reply.ok === false) throw new Error(reply.error);
+          },
+        );
+      },
+    },
+
+    settings: {
+      /**
+       * Declares this widget's settings. The card menu's "Settings" then shows
+       * them in the same popover built-in widgets use; the widget draws no
+       * settings view or gear of its own. `fields` maps a key to
+       * `{ type: "string" | "number" | "boolean" | "select", label, default,
+       * options: [{ value, label }] }`; `values` are the current ones. Call it
+       * again whenever the values change (after loading them, for example).
+       */
+      define: function (fields, values) {
+        parent.postMessage(
+          { type: "kavibay.ext.settings.define", fields: fields || {}, values: values || {} },
+          "*",
+        );
+      },
+      /**
+       * Calls `listener(values)` when the person saves the Settings popover.
+       * Store them (kavibay.storage) and redraw. Returns an unsubscribe function.
+       */
+      onChange: function (listener) {
+        if (typeof listener !== "function") throw new Error("kavibay.settings.onChange needs a function");
+        settingsListeners.push(listener);
+        return function () {
+          var index = settingsListeners.indexOf(listener);
+          if (index >= 0) settingsListeners.splice(index, 1);
+        };
+      },
+    },
+
+    /**
+     * Opens an https link in the person's browser. Needs `open.external`.
+     * With it, clicks on `<a href="https://…">` and `window.open(url)` open
+     * the browser too, because the frame itself cannot navigate.
+     */
+    openExternal: function (url) {
+      return send({ type: "kavibay.ext.open", url: String(url) }).then(function (reply) {
+        if (reply.ok === false) throw new Error(reply.error);
+      });
+    },
+  };
+
+  /** Absolute https url a link click should open, or null to leave it alone. */
+  function httpsUrl(href) {
+    try {
+      var url = new URL(href, "https://invalid.invalid/");
+      if (url.protocol !== "https:" || url.hostname === "invalid.invalid") return null;
+      return url.toString();
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // Same settlement as the contract guest's `installLinkOpening`: generated
+  // widgets write `<a href>` and `window.open`, and both are dead in a frame
+  // that cannot navigate. The host refuses without `open.external`.
+  document.addEventListener(
+    "click",
+    function (event) {
+      var element = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
+      var anchor = element && element.closest ? element.closest("a[href]") : null;
+      if (!anchor) return;
+      var url = httpsUrl(anchor.getAttribute("href"));
+      if (!url) return;
+      event.preventDefault();
+      event.stopPropagation();
+      kavibay.openExternal(url).catch(function () {});
+    },
+    true,
+  );
+  window.open = function (url) {
+    var target = typeof url === "string" ? httpsUrl(url) : null;
+    if (target) kavibay.openExternal(target).catch(function () {});
+    return null;
   };
 
   // Match the contract guest: a missing await must not silently reset saved fields.

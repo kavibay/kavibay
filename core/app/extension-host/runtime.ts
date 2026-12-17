@@ -734,6 +734,12 @@ export class Host {
           await this.widgetTransport!.wizardRuntimeDeletePackage(id);
           await refreshRuntimePackages();
         },
+        useCopyForBuiltin: async (builtin: string, id: string | null) => {
+          const transport = this.widgetTransport!;
+          if (!transport.wizardRuntimeSetBuiltinOverride) throw new Error("not_supported");
+          await transport.wizardRuntimeSetBuiltinOverride(builtin, id);
+          await refreshRuntimePackages();
+        },
         endpointCall: <T>(extId: string, endpointId: string, args: unknown) =>
           this.widgetTransport!.wizardEndpointCall(extId, endpointId, args) as Promise<T>,
         drafts: <T>() => this.widgetTransport!.wizardDrafts() as Promise<T>,
@@ -741,6 +747,11 @@ export class Host {
           this.widgetTransport!.wizardDraftRead(id) as Promise<T>,
         draftOpen: <T>(id: string) =>
           this.widgetTransport!.wizardDraftOpen(id) as Promise<T>,
+        builtinStarter: async <T>(catalogId: string, updateFrom?: string) => {
+          const transport = this.widgetTransport!;
+          if (!transport.wizardBuiltinStarter) return null;
+          return (await transport.wizardBuiltinStarter(catalogId, updateFrom)) as T | null;
+        },
         onDraftChanged: (handler) => this.widgetTransport!.wizardOnDraftChanged(handler),
         draftPresence: <T>() => this.widgetTransport!.wizardDraftPresence() as Promise<T>,
         onDraftPresenceChanged: (handler) =>

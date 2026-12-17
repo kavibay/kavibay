@@ -182,6 +182,22 @@ export function dropWidgetChat(instanceId: string): void {
   chats.delete(instanceId);
 }
 
+/**
+ * Which tab the side panel opens on, when something other than its chrome
+ * button opened it (the card menu's "Change…"). Taken once, on mount.
+ */
+const requestedModes = new Map<string, "ask" | "change">();
+
+export function requestPanelMode(instanceId: string, mode: "ask" | "change"): void {
+  requestedModes.set(instanceId, mode);
+}
+
+export function takePanelMode(instanceId: string): "ask" | "change" | undefined {
+  const mode = requestedModes.get(instanceId);
+  requestedModes.delete(instanceId);
+  return mode;
+}
+
 /** The card was removed: the conversation and its read log go. */
 export function forgetWidgetChat(instanceId: string): void {
   dropWidgetChat(instanceId);

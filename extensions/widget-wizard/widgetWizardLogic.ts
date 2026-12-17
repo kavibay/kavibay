@@ -168,6 +168,10 @@ function permissionLabel(permission: string): string {
       return "Call the endpoints listed below (the host makes the requests)";
     case "background.pop":
       return "Keep running while Kavibay is hidden, and bring its card to the front (with a sound if it asks)";
+    case "clipboard.write":
+      return "Copy text to your clipboard when you use it";
+    case "open.external":
+      return "Open web links (https) in your browser";
     default:
       return permission;
   }
@@ -1582,8 +1586,24 @@ export function isContractPackageFiles(files: GeneratedFile[]): boolean {
  */
 export function renderFilesForPrompt(files: GeneratedFile[]): string {
   return files
-    .map((file) => "```" + fenceLang(file.path) + ` path=${file.path}\n${file.contents}\n` + "```")
+    .map((file) => "```" + fenceLang(file.path) + ` path=${file.path}\n${promptContents(file)}\n` + "```")
     .join("\n\n");
+}
+
+/**
+ * Files past this many characters are shown by their start only.
+ *
+ * A bundled data file (the Emoji Picker copy's catalog is ~90 KB) would cost
+ * tens of thousands of tokens on every edit while the model has no reason to
+ * read it. Change turns return only the files they change, so a file left out
+ * here stays as it is unless the person asks about it.
+ */
+export const PROMPT_FILE_MAX_CHARS = 40_000;
+
+function promptContents(file: GeneratedFile): string {
+  if (file.contents.length <= PROMPT_FILE_MAX_CHARS) return file.contents;
+  const head = file.contents.slice(0, 600);
+  return `${head}\n… (${Math.round(file.contents.length / 1024)} KB of data cut here; it is unchanged. Do not return this file unless you are asked to change its data, and then return it whole.)`;
 }
 
 /** How much widget the first turn asks for; see `turnForPackage`. */
@@ -1752,6 +1772,26 @@ export function turnForPackage(
   return parts.join("\n\n");
 }
 
+/**
+ * Where an error from `wizard_complete` is fixed, when that is a settings page:
+ * the model's own entry under AI, opened by the link on the note.
+ */
+export function wizardErrorSettings(
+  code: string,
+  provider: string | undefined,
+): { section: "ai"; focus?: string; label: string } | undefined {
+  switch (code) {
+    case "needs_reauth":
+      return { section: "ai", ...(provider ? { focus: provider } : {}), label: "Sign in again" };
+    case "not_configured":
+      return { section: "ai", ...(provider ? { focus: provider } : {}), label: "Add key" };
+    case "invalid_api_key":
+      return { section: "ai", ...(provider ? { focus: provider } : {}), label: "Check key" };
+    default:
+      return undefined;
+  }
+}
+
 /** Error codes from `wizard_complete`, as a sentence. */
 export function describeWizardError(code: string): string {
   if (code.startsWith("provider_error:")) {
@@ -1763,6 +1803,9 @@ export function describeWizardError(code: string): string {
       return "No API key for this model yet — add one in Settings → Credentials.";
     case "invalid_api_key":
       return "That API key was rejected. Check it in Settings → Credentials.";
+    // A plan sign-in (ChatGPT and the like) that expired or was revoked.
+    case "needs_reauth":
+      return "Your sign-in for this model has expired. Sign in again, then press Send again.";
     case "rate_limited":
       return "The provider is rate limiting. Wait a moment and try again.";
     case "model_refused":
@@ -2401,7 +2444,10 @@ export function repairTurnFor(problems: string[]): string {
  *
  * `background.pop` passes too: in the open preview it can only beep and raise a
  * window that is already up, and without it nobody could hear the sound before
- * saving.
+ * saving. `clipboard.write` passes for the same reason: copying is the thing
+ * a person tries in the preview, and it only ever writes text the widget shows.
+ * `open.external` does not: a draft that opens browser tabs before anyone
+ * approved it is exactly what the consent screen is for.
  *
  * Once the package is enabled this is *not* the answer any more — the frame
  * checks `network.declared` against this list before the backend is consulted
@@ -2415,7 +2461,9 @@ export function previewPermissionsFor(files: GeneratedFile[]): string[] {
   try {
     const declared = (JSON.parse(manifest.contents) as { permissions?: unknown }).permissions;
     if (!Array.isArray(declared)) return [];
-    return ["storage.instance", "background.pop"].filter((permission) => declared.includes(permission));
+    return ["storage.instance", "background.pop", "clipboard.write"].filter((permission) =>
+      declared.includes(permission),
+    );
   } catch {
     return [];
   }
@@ -2714,6 +2762,37 @@ export function appendNote(bubbles: WizardBubble[], bubble: WizardBubble): void 
   else bubbles.push(bubble);
 }
 
+/**
+ * A bubble's time: `14:32` today, `15.12. 14:32` (locale order) on an earlier
+ * day, so a conversation picked up again tomorrow does not read as one sitting.
+ */
+export function bubbleTime(at: number, now: number = Date.now(), locale?: string): string {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  if (when.toDateString() === new Date(now).toDateString()) return time;
+  return `${when.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" })} ${time}`;
+}
+
+/** How long a model worked: `8.3s`, `1m 4s` — the same shape as the Working timer. */
+export function turnDuration(ms: number): string {
+  const s = Math.max(0, ms) / 1000;
+  if (s < 60) return `${(Math.floor(s * 10) / 10).toFixed(1)}s`;
+  return `${Math.floor(s / 60)}m ${Math.floor(s % 60)}s`;
+}
+
+/**
+ * Give freshly added bubbles their time.
+ *
+ * Stamped in one place rather than at every push: the transcript is written from
+ * a dozen places and a forgotten one would simply have no time. Only bubbles
+ * from `from` on are touched, so an old transcript is never back-dated to now.
+ */
+export function stampNewBubbles(bubbles: WizardBubble[], from: number, now: number = Date.now()): void {
+  for (let i = Math.max(0, from); i < bubbles.length; i++) {
+    if (bubbles[i].at === undefined) bubbles[i].at = now;
+  }
+}
+
 export interface WizardBubble {
   role: "user" | "assistant" | "system";
   text: string;
@@ -2738,6 +2817,15 @@ export interface WizardBubble {
   tone?: "success";
   /** Reports that a project was opened; the next opening replaces it. */
   opened?: boolean;
+  /** A link on a system note to the settings page that fixes it. */
+  settings?: { section: "ai"; focus?: string; label: string };
+  /** A failed turn's note: "Send again" runs the same request once more. */
+  retry?: boolean;
+  /**
+   * The model thought until its output ran out: "Think less and try again"
+   * lowers the effort one step and sends the same request once more.
+   */
+  lowerEffort?: boolean;
   /**
    * A package this bubble offers to enable, with the consent lines to show
    * first. Present only on the system note that reports a kept package still
@@ -2756,6 +2844,10 @@ export interface WizardBubble {
    * bubble offers it directly instead of describing a route to it.
    */
   run?: { id: string; done?: boolean };
+  /** When the bubble was added (epoch ms). Absent on transcripts from before this existed. */
+  at?: number;
+  /** How long the model worked on this answer (ms), from request to reply. */
+  durationMs?: number;
   /** What this answer cost, shown in its model logo's tooltip. */
   usage?: WizardUsage;
   /**
@@ -3788,6 +3880,21 @@ export function formatCost(amount: number, currency = "USD"): string {
  * an innocent model switch into a failed generation. Dropping to the model's
  * own default is the recoverable direction.
  */
+/**
+ * One step less thinking than `current`, for a turn that spent its whole
+ * output on reasoning. Levels are listed lowest first. With no level chosen
+ * (the model's own default, which is usually above the lowest) the lowest
+ * level that still reasons is used; `none` only when it is the only step left.
+ * Undefined when there is nothing lower to go to.
+ */
+export function lowerEffortLevel(levels: readonly string[] | undefined, current: string | undefined): string | undefined {
+  if (!levels?.length) return undefined;
+  const at = current ? levels.indexOf(current) : -1;
+  if (at > 0) return levels[at - 1];
+  if (at === 0) return undefined;
+  return levels.find((level) => level !== "none") ?? levels[0];
+}
+
 export function effortForModel(
   effort: string | undefined,
   model: WizardModelOption | undefined,
@@ -4082,10 +4189,15 @@ export function fileTreeRows(paths: readonly string[]): FileTreeRow[] {
 }
 
 /** A handoff identifies the package, rather than relying on its display name. */
-export function wizardMcpContinuationPrompt(packageId: string): string {
+export function wizardMcpContinuationPrompt(packageId: string, setup?: string): string {
+  // With `setup`, one paste works whether or not the agent is connected yet:
+  // it connects first instead of failing on missing tools.
+  const connect = setup
+    ? `If you do not have the Kavibay MCP tools yet, set up the connection first. If you must be restarted before you can use them, say so and stop there; I will paste this prompt again afterwards.\n\n${setup}\n\n`
+    : "";
   return `Use Kavibay MCP to update widget ${JSON.stringify(packageId)}.
 Read the Kavibay authoring guide and the widget's latest draft first. If no draft exists, read the saved widget and check it out into a draft.
 Continue from the existing files, preserve unrelated behavior, and pass the latest revision as expectedRevision when editing. Validate the draft after your changes, then ask me to review and Save it in Kavibay's Widget Wizard.
 
-Changes I want: `;
+${connect}Changes I want: `;
 }

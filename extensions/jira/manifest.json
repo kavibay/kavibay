@@ -1,0 +1,9 @@
+{
+  "format": "contract",
+  "name": "jira",
+  "version": "1.0.0",
+  "displayName": "Jira",
+  "description": "Jira issues and projects for widgets that connect a Jira Cloud site.",
+  "author": "kavibay",
+  "engines": { "kavibay": "^0.1" }
+}

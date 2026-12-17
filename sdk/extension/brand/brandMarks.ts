@@ -45,6 +45,7 @@ const MARKS: Readonly<Record<string, BrandId>> = {
   "kavibay.notion/notion": "notion",
   "kavibay.tmdb/tmdb": "tmdb",
   "kavibay.calendar/calendar": "google",
+  "kavibay.gmail/gmail": "google",
   "kavibay.weather/weather": "open-meteo",
 
   // Credential type ids from the Rust registry.
@@ -57,6 +58,7 @@ const MARKS: Readonly<Record<string, BrandId>> = {
   notionapi: "notion",
   tmdbapi: "tmdb",
   googlecalendaroauth2: "google",
+  gmailoauth2: "google",
   anthropicapi: "anthropic",
   openaiapi: "openai",
   openaichatgpt: "openai",

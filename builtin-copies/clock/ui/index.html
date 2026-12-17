@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clock</title>
+    <style>
+      html, body {
+        height: 100%;
+        margin: 0;
+        background: transparent;
+        color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif);
+        color: var(--text, rgba(255, 255, 255, 0.92));
+      }
+      .clock {
+        position: relative;
+        display: flex;
+        height: 100%;
+        box-sizing: border-box;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .clock-time {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .clock-seconds {
+        color: var(--text-faint, rgba(255, 255, 255, 0.4));
+        font-weight: 500;
+      }
+      .clock-date {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--text-muted, rgba(255, 255, 255, 0.6));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="clock">
+      <p class="clock-time" id="time"></p>
+      <p class="clock-date" id="date"></p>
+    </div>
+
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

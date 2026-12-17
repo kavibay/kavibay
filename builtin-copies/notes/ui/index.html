@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Notes</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: rgba(var(--fg-rgb, 232, 232, 234), 0.92); }
+      .notes { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; cursor: text; }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 6px; margin-bottom: 6px; flex-shrink: 0; border-bottom: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.08); }
+      .btn { appearance: none; border: 0; background: rgba(var(--fg-rgb, 232, 232, 234), 0.06); color: rgba(var(--fg-rgb, 232, 232, 234), 0.85); font: inherit; font-size: 12px;
+        line-height: 1; padding: 5px 7px; border-radius: 6px; cursor: pointer; }
+      .btn:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.12); }
+      .btn.active { background: rgba(var(--fg-rgb, 232, 232, 234), 0.18); }
+      .btn .i { font-style: italic; } .btn .u { text-decoration: underline; } .btn .s { text-decoration: line-through; }
+      .link-pop { display: flex; flex-direction: column; gap: 6px; padding: 8px; margin-bottom: 6px; background: rgba(0, 0, 0, 0.35); border-radius: 8px; flex-shrink: 0; }
+      .link-input { width: 100%; box-sizing: border-box; border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.12); background: rgba(0, 0, 0, 0.25); color: inherit;
+        border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 12px; }
+      .link-error { margin: 0; font-size: 11px; color: #f0a0a0; }
+      .row { display: flex; gap: 4px; }
+      .editor-wrap { flex: 1; min-height: 0; overflow: auto; padding: 0 10px; }
+      .prose { min-height: 100%; outline: none; font-size: 13px; line-height: 1.45; }
+      .prose.empty::before { content: "Write a note…  “- ” list · “[ ] ” checklist · “# ” heading"; color: rgba(var(--fg-rgb, 232, 232, 234), 0.35); float: left; height: 0; pointer-events: none; }
+      .prose p { margin: 0 0 0.5em; }
+      .prose h1 { font-size: 1.35em; margin: 0.4em 0 0.25em; }
+      .prose h2 { font-size: 1.15em; margin: 0.35em 0 0.2em; }
+      .prose ul, .prose ol { padding-left: 1.25em; margin: 0.35em 0; }
+      .prose ul.task { list-style: none; padding-left: 0.1em; }
+      .prose ul.task > li > input { margin: 0.25em 6px 0 0; vertical-align: -1px; accent-color: rgba(var(--fg-rgb, 232, 232, 234), 0.8); cursor: pointer; }
+      .prose li[data-checked="true"] { opacity: 0.5; text-decoration: line-through; }
+      .prose a { color: #9ecbff; text-decoration: underline; cursor: pointer; }
+      .prose code { padding: 0 3px; border-radius: 4px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); font-family: ui-monospace, monospace; font-size: 0.92em; }
+      .toast { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); pointer-events: none; }
+      /* Right-click on a selection, like the built-in's menu. It stays inside the frame, so it wraps when the card is narrow. */
+      .sel-menu.list { flex-direction: column; flex-wrap: nowrap; }
+      .sel-menu.list .btn { text-align: left; padding: 6px 8px; }
+      .sel-menu { position: fixed; z-index: 50; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 8px; box-sizing: border-box;
+        max-width: calc(100vw - 8px); background: rgba(24, 24, 28, 0.96); border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.12);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="notes" id="root">
+      <div class="toolbar" id="toolbar" hidden></div>
+      <div class="link-pop" id="linkPop" hidden>
+        <input class="link-input" id="linkInput" type="url" placeholder="https://…" aria-label="Link URL" />
+        <p class="link-error" id="linkError" hidden>http(s) URL required</p>
+        <div class="row">
+          <button type="button" class="btn" id="linkOk">OK</button>
+          <button type="button" class="btn" id="linkRemove">Remove</button>
+          <button type="button" class="btn" id="linkCancel">Cancel</button>
+        </div>
+      </div>
+      <div class="editor-wrap" id="wrap">
+        <div class="prose" id="editor" contenteditable="true" spellcheck="true"></div>
+      </div>
+      <div class="toast" id="toast" hidden></div>
+      <div class="sel-menu" id="selMenu" role="menu" hidden></div>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="markdown.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

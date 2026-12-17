@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Time Tracker</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: rgba(var(--fg-rgb, 255, 255, 255), 0.92); --fg: var(--fg-rgb, 255, 255, 255); }
+      button { font: inherit; }
+      .tt { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; }
+      .body { display: flex; flex: 1; min-height: 0; min-width: 0; }
+      .sidebar { display: flex; flex-direction: column; width: 118px; flex-shrink: 0; min-height: 0; padding: 8px 6px 8px 8px; border-right: 1px solid rgba(var(--fg), 0.08); box-sizing: border-box; }
+      .pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; padding: 8px 10px; box-sizing: border-box; }
+      .totals { display: flex; gap: 10px; align-items: flex-start; flex-shrink: 0; margin-bottom: 8px; }
+      .total { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .total-label { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--fg), 0.45); }
+      .total-value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .active { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; background: rgba(var(--fg), 0.05);
+        border: 1px solid rgba(var(--fg), 0.08); flex-shrink: 0; min-width: 0; }
+      .active-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+      .active-name { flex: 1; min-width: 0; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .active-time { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(var(--fg), 0.7); flex-shrink: 0; }
+      .sub { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding: 0 2px; flex-shrink: 0; }
+      .sub-name { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(var(--fg), 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sub-time { font-size: 11px; font-variant-numeric: tabular-nums; color: rgba(var(--fg), 0.45); flex-shrink: 0; }
+      .projects, .tasks { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+      .project { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border-radius: 6px; min-width: 0; cursor: pointer; }
+      .project:hover, .project:focus-within { background: rgba(var(--fg), 0.04); }
+      .project.selected { background: rgba(var(--fg), 0.08); }
+      .swatch { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+      .project-name { flex: 1; min-width: 0; border: 0; background: transparent; color: rgba(var(--fg), 0.9); font: inherit; font-size: 12px; line-height: 1.3; padding: 2px 0; outline: none; }
+      .project-name::placeholder, .task-input::placeholder { color: rgba(var(--fg), 0.28); }
+      .x { appearance: none; border: 0; background: transparent; color: rgba(var(--fg), 0.35); display: inline-flex; align-items: center; justify-content: center;
+        min-width: 18px; height: 18px; padding: 0 2px; border-radius: 4px; cursor: pointer; opacity: 0; flex-shrink: 0; font-size: 14px; line-height: 1; }
+      .x.confirm { opacity: 1; font-size: 10px; color: #ff8a8a; }
+      .project:hover .x, .project:focus-within .x, .task:hover .x, .task:focus-within .x { opacity: 1; }
+      .x:hover { color: rgba(var(--fg), 0.85); background: rgba(var(--fg), 0.08); }
+      .task { position: relative; display: flex; align-items: center; gap: 3px; padding: 3px 2px; border-radius: 6px; min-width: 0; }
+      .task:hover, .task:focus-within { background: rgba(var(--fg), 0.04); }
+      .task.dragging { opacity: 0.45; }
+      .task.running { background: rgba(var(--fg), 0.06); }
+      .task.done .task-input { color: rgba(var(--fg), 0.4); text-decoration: line-through; }
+      .task.drop-before::before, .task.drop-after::after { content: ""; position: absolute; left: 8px; right: 8px; height: 2px; background: rgba(var(--fg), 0.55); border-radius: 1px; pointer-events: none; }
+      .task.drop-before::before { top: 0; }
+      .task.drop-after::after { bottom: 0; }
+      .grip { appearance: none; border: 0; background: transparent; color: rgba(var(--fg), 0.4); display: inline-flex; align-items: center; justify-content: center;
+        padding: 3px 1px; cursor: grab; flex-shrink: 0; border-radius: 4px; opacity: 0; touch-action: none; }
+      .task:hover .grip, .task:focus-within .grip, .task.dragging .grip { opacity: 1; }
+      .grip:hover { color: rgba(var(--fg), 0.7); background: rgba(var(--fg), 0.06); }
+      .timer-btn { appearance: none; border: 0; background: transparent; color: rgba(var(--fg), 0.7); display: inline-flex; align-items: center; justify-content: center;
+        width: 22px; height: 22px; padding: 0; border-radius: 5px; cursor: pointer; flex-shrink: 0; font-size: 9px; letter-spacing: -0.5px; line-height: 1; }
+      .timer-btn:hover:not(:disabled) { color: rgba(var(--fg), 0.95); background: rgba(var(--fg), 0.08); }
+      .timer-btn:disabled { opacity: 0.28; cursor: default; }
+      .task.running .timer-btn { color: rgba(var(--fg), 0.92); }
+      .task-input { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; line-height: 1.35; padding: 3px 2px; outline: none; }
+      .task-time { font-size: 11px; font-variant-numeric: tabular-nums; color: rgba(var(--fg), 0.42); flex-shrink: 0; min-width: 2.4em; text-align: right; padding-right: 2px; }
+      .done-btn { appearance: none; border: 0; background: transparent; padding: 2px; cursor: pointer; flex-shrink: 0; border-radius: 4px; }
+      .done-btn:hover { background: rgba(var(--fg), 0.06); }
+      .done-box { display: block; width: 13px; height: 13px; border-radius: 4px; border: 1.5px solid rgba(var(--fg), 0.35); box-sizing: border-box; }
+      .done-box.checked { background: rgba(var(--fg), 0.75); border-color: rgba(var(--fg), 0.75); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35); }
+      .add { appearance: none; border: 0; background: transparent; color: rgba(var(--fg), 0.45); font-size: 12px; text-align: left; padding: 6px 6px 2px; cursor: pointer; border-radius: 6px; flex-shrink: 0; }
+      .add:hover { color: rgba(var(--fg), 0.8); background: rgba(var(--fg), 0.05); }
+      .empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; flex: 1; gap: 8px; padding: 10px 6px; }
+      .empty-text { margin: 0; font-size: 12px; line-height: 1.4; color: rgba(var(--fg), 0.42); }
+      .cta { appearance: none; border: 1px solid rgba(var(--fg), 0.14); background: rgba(var(--fg), 0.05); color: rgba(var(--fg), 0.8); font-size: 12px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+      .cta:hover { background: rgba(var(--fg), 0.09); border-color: rgba(var(--fg), 0.22); }
+    </style>
+  </head>
+  <body>
+    <div class="tt" id="root"></div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="logic.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

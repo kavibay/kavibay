@@ -5,6 +5,7 @@
 export {
   listExtensions,
   getExtension,
+  getInstanceExtension,
   searchExtensions,
   runExtensionHook,
   runExtensionAction,

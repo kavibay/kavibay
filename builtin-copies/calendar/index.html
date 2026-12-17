@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: rgba(var(--fg-rgb, 232, 232, 234), 0.92); }
+      #kavibay-widget { height: 100%; }
+      button, input, select { font: inherit; color: inherit; }
+      .cal { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding: 8px 10px 10px; box-sizing: border-box; }
+      .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; margin-bottom: 4px; }
+      .legend { display: flex; flex: 1 1 auto; gap: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+      .chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; max-width: 170px; font-size: 9px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.68); }
+      .dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; }
+      .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .loading { font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.7); }
+      .body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 8px; }
+      .nav { display: flex; align-items: center; gap: 4px; }
+      .month { flex: 1; margin: 0; font-size: 13px; font-weight: 650; text-align: center; }
+      .nav-btn { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: rgba(var(--fg-rgb, 232, 232, 234), 0.65); font-size: 18px; line-height: 1; cursor: pointer; }
+      .tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+      .refresh { width: 22px; height: 22px; font-size: 14px; }
+      .nav-btn:hover, .day:hover, .day.selected { background: rgba(var(--fg-rgb, 232, 232, 234), 0.1); }
+      .weekdays, .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+      .weekdays { margin-top: 4px; }
+      .weekday { font-size: 9px; font-weight: 600; text-align: center; text-transform: uppercase; color: rgba(var(--fg-rgb, 232, 232, 234), 0.4); }
+      .day { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 25px; padding: 2px 0 3px; border: 0; border-radius: 7px;
+        background: transparent; color: rgba(var(--fg-rgb, 232, 232, 234), 0.88); cursor: pointer; }
+      .day.outside { color: rgba(var(--fg-rgb, 232, 232, 234), 0.27); }
+      .day.today .num { font-weight: 700; }
+      .num { font-size: 11px; line-height: 1.2; }
+      .dots { display: flex; justify-content: center; gap: 2px; min-height: 4px; margin-top: 2px; }
+      .dots span { width: 4px; height: 4px; border-radius: 50%; }
+      .agenda { display: flex; flex-direction: column; flex: 1 1 auto; gap: 8px; min-height: 0; }
+      .heading { margin: 0; font-size: 10px; font-weight: 600; text-transform: uppercase; color: rgba(var(--fg-rgb, 232, 232, 234), 0.45); }
+      .hint { margin: 0; font-size: 11px; line-height: 1.35; color: rgba(var(--fg-rgb, 232, 232, 234), 0.52); }
+      .warn { color: #ff9090; }
+      .events { display: flex; flex-direction: column; gap: 2px; max-height: 112px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+      .event { display: flex; align-items: flex-start; gap: 7px; min-width: 0; padding: 4px 3px; border-radius: 6px; }
+      .swatch { width: 3px; align-self: stretch; border-radius: 2px; flex: 0 0 auto; }
+      .event-body { flex: 1; min-width: 0; }
+      .event-time { margin: 0; font-size: 10px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); }
+      .event-title { margin: 0; font-size: 12px; }
+      .join { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); cursor: pointer; }
+      .quick { display: flex; flex-direction: column; gap: 6px; }
+      .field { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.12); border-radius: 8px;
+        background: rgba(0, 0, 0, 0.2); font-size: 12px; outline: none; }
+      .field:focus { border-color: rgba(var(--fg-rgb, 232, 232, 234), 0.28); }
+      .field[aria-invalid="true"] { border-color: rgba(255, 140, 140, 0.6); }
+      .row { display: flex; gap: 6px; }
+      .row .field { flex: 1; min-width: 0; }
+      .add { padding: 0 12px; border: 0; border-radius: 8px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.12); font-size: 12px; font-weight: 600; cursor: pointer; }
+      .add:disabled { opacity: 0.5; cursor: default; }
+    </style>
+  </head>
+  <body>
+    <div id="kavibay-widget"></div>
+    <script src="@kavibay/contract.js"></script>
+    <script src="widget.js"></script>
+  </body>
+</html>

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import RuntimeExtensionFrame from "../runtime/RuntimeExtensionFrame.vue";
 import ContractPackageWidget from "../extension-host/ui/ContractPackageWidget.vue";
 import CockpitWidgetSettings from "../extension-host/ui/CockpitWidgetSettings.vue";
+import ConfigForm from "../extension-host/ui/ConfigForm.vue";
+import { frameSettingsValues, type FrameSettings } from "../runtime/frameSettings";
 import WidgetPreviewShare from "../extension-host/ui/WidgetPreviewShare.vue";
 import { tauriWidgetCapabilityTransport } from "../extension-host/tauriWidgetCapabilityTransport";
 import { extensionHost, packageDefinitionId } from "../extension-host/cockpit";
@@ -10,11 +13,23 @@ import type { HostExtensionRef } from "../runtime/runtimeTypes";
 import type { WidgetInstance, WidgetProps } from "./types";
 import { isGalleryWidget } from "./builtinWidgetIds";
 import { canEditInWizard } from "./wizardEditable";
+import { builtinCustomizeBlocker } from "../runtime/customizeBuiltinSource";
+import {
+  acknowledgeOriginalVersion,
+  acknowledgedOriginalVersion,
+  copyStateInstanceId,
+  originalUpdated,
+  overrideAckRevision,
+} from "../runtime/builtinOverride";
+import { getExtension } from "../extensions/registry";
 import { useWidgetData } from "@sdk/useWidgetData";
 import WidgetCard from "./WidgetCard.vue";
+import { quickEditAvailable, quickEditTargetFor } from "./quickEditBridge";
+import ScopedInstanceId from "./ScopedInstanceId.vue";
 import WidgetAppearanceSettings from "./WidgetAppearanceSettings.vue";
 import {
   effectiveWidgetAppearance,
+  inkStyle,
   radiusStyle,
   surfaceStyle,
   type WidgetAppearance,
@@ -22,7 +37,7 @@ import {
 import { CORNER_SHAPE_SUPPORTED } from "../settings/appearanceLogic";
 import { useAppearance } from "../settings/useAppearance";
 import { connectionEpoch } from "../settings/credentials/connections";
-import { chatDefinition } from "./widgetChatSessions";
+import { chatDefinition, requestPanelMode } from "./widgetChatSessions";
 
 const props = defineProps<{
   instance: WidgetInstance;
@@ -47,6 +62,12 @@ const emit = defineEmits<{
   about: [];
   /** Reopen this widget's package in the Wizard; carries the package id. */
   "edit-in-wizard": [packageId: string];
+  /** Show the built-in again instead of this copy; carries the built-in's id. */
+  "reset-to-original": [builtinId: string];
+  /** Rebuild this built-in in the Wizard as an editable copy. */
+  customize: [];
+  /** Bring the original's newer changes into this copy: built-in id, package id. */
+  "update-from-original": [builtinId: string, packageId: string];
   hide: [];
   "move-to-panel": [];
   remove: [mode: "desk" | "everywhere"];
@@ -74,6 +95,49 @@ const canChat = computed(() => Boolean(chatDefinition(props.def)));
 
 /** Built here, so the Wizard has a draft to reopen. */
 const wizardEditable = computed(() => canEditInWizard(props.def));
+/**
+ * Set when this card shows a customized copy whose original has a different
+ * version than the copy was made from, and "Keep mine" was not chosen for it.
+ */
+const originalUpdate = computed(() => {
+  void overrideAckRevision.value;
+  const builtinId = props.def.replacesBuiltin;
+  const basedOn = props.def.basedOn;
+  if (!builtinId || !basedOn) return null;
+  const current = getExtension(builtinId)?.version;
+  if (!originalUpdated(basedOn.version, current, acknowledgedOriginalVersion(props.def.id))) {
+    return null;
+  }
+  return { builtinId, from: basedOn.version, to: current! };
+});
+
+/** "Keep mine": quiet until the original changes again. */
+function keepMine() {
+  if (originalUpdate.value) acknowledgeOriginalVersion(props.def.id, originalUpdate.value.to);
+}
+
+/** A built-in card whose widget the sandbox can rebuild (see customizeBuiltin.ts). */
+const customizable = computed(
+  () => props.def.origin === "builtin" && builtinCustomizeBlocker(props.instance.typeId) === null,
+);
+
+/** "Ask or change" and "Change…" need something the Wizard can change, or a data chat. */
+const quickEditTarget = computed(() => quickEditTargetFor(props.def, props.instance.typeId));
+const quickEditSupported = ref(false);
+void quickEditAvailable().then((available) => (quickEditSupported.value = available)).catch(() => undefined);
+const canQuickEdit = computed(() => quickEditTarget.value !== null && quickEditSupported.value);
+
+/** "Change…" in the card menu: the side panel, opened on its Change tab. */
+function openQuickEdit() {
+  if (!canQuickEdit.value) {
+    // Without a Wizard window (the web build) the Wizard itself is the way.
+    if (wizardEditable.value) emit("edit-in-wizard", props.def.id);
+    else emit("customize");
+    return;
+  }
+  requestPanelMode(props.instance.instanceId, "change");
+  if (!props.chatOpen) emit("toggle-chat");
+}
 
 /**
  * Which frame a package gets, from the manifest's own discriminator.
@@ -128,19 +192,68 @@ const { cornerShape } = useAppearance();
 const appearance = computed(() =>
   effectiveWidgetAppearance(props.def.appearance, props.instance.appearance),
 );
-const cardVars = computed(() =>
-  radiusStyle(appearance.value, cornerShape.value, CORNER_SHAPE_SUPPORTED),
-);
+const cardVars = computed(() => ({
+  ...radiusStyle(appearance.value, cornerShape.value, CORNER_SHAPE_SUPPORTED),
+  ...inkStyle(appearance.value),
+}));
 const surfaceVars = computed(() => surfaceStyle(appearance.value));
 
-/** The gear opens for the widget's own settings, the Appearance section, a chat grant, or several. */
-const hasSettings = computed(
+/**
+ * Every runtime package carries the connections panel as its settings, but
+ * most have no account to pick and no field to fill: the gear then opened an
+ * empty box, and a package with its own in-widget ⚙ (a built-in's copy) seemed
+ * to have lost its settings. Offered only when the panel has something in it.
+ */
+const runtimePanelHasContent = ref(false);
+watch(
+  () => [props.def.origin, props.def.id, connectionEpoch.value] as const,
+  async ([origin, id]) => {
+    if (origin !== "runtime") return;
+    const definitionId = packageDefinitionId(id);
+    const fields = definitionId ? extensionHost.registry.widget(definitionId)?.widget.configuration : undefined;
+    if (fields && Object.keys(fields).length > 0) {
+      runtimePanelHasContent.value = true;
+      return;
+    }
+    try {
+      const types = await invoke<string[]>("connections_package_types", { id });
+      runtimePanelHasContent.value = types.length > 0;
+    } catch {
+      runtimePanelHasContent.value = true;
+    }
+  },
+  { immediate: true },
+);
+
+/** What the host's settings popover would show: the widget's own panel, Appearance, a chat grant. */
+const hostSettings = computed(
   () =>
-    Boolean(props.def.settingsComponent) ||
+    (Boolean(props.def.settingsComponent) && (props.def.origin !== "runtime" || runtimePanelHasContent.value)) ||
     Boolean(contractSettingsId.value) ||
     Boolean(props.def.appearanceEditable) ||
     Boolean(props.instance.chat),
 );
+
+/**
+ * A package's own settings (`kavibay.settings.define`, e.g. a built-in's
+ * copy), drawn in the card menu's Settings popover with the same form the
+ * original uses. Saving sends the values back to the package.
+ */
+const frameSettings = ref<FrameSettings | null>(null);
+const frameSettingsSaved = ref<Record<string, unknown> | null>(null);
+const frameSettingsEpoch = ref(0);
+watch(() => props.def.runtimeEntryUrl, () => { frameSettings.value = null; });
+function onFrameSettings(next: FrameSettings | null) {
+  frameSettings.value = next;
+}
+function saveFrameSettings(saved: Record<string, unknown>) {
+  if (!frameSettings.value) return;
+  const values = frameSettingsValues(frameSettings.value, saved);
+  frameSettings.value = { ...frameSettings.value, values };
+  frameSettingsSaved.value = values;
+  frameSettingsEpoch.value += 1;
+}
+const hasSettings = computed(() => hostSettings.value || Boolean(frameSettings.value));
 
 /** Playground widgets stay square while resizing; keep normal card chrome (border). */
 const isPlayground = computed(() => props.def.playground === true);
@@ -303,6 +416,9 @@ onBeforeUnmount(() => stopShareMove?.());
     :has-about="true"
     :can-share="!sharing"
     :can-edit-in-wizard="wizardEditable"
+    :can-reset-to-original="Boolean(def.replacesBuiltin)"
+    :can-customize="customizable"
+    :can-quick-edit="canQuickEdit"
     :can-chat="canChat"
     :chat-open="chatOpen"
     @toggle-chat="$emit('toggle-chat')"
@@ -333,6 +449,9 @@ onBeforeUnmount(() => stopShareMove?.());
     @about="$emit('about')"
     @share="openShare"
     @edit-in-wizard="$emit('edit-in-wizard', def.id)"
+    @reset-to-original="def.replacesBuiltin && $emit('reset-to-original', def.replacesBuiltin)"
+    @customize="$emit('customize')"
+    @quick-edit="openQuickEdit"
     @hide="$emit('hide')"
     @move-to-panel="$emit('move-to-panel')"
     @remove="$emit('remove', $event)"
@@ -342,11 +461,28 @@ onBeforeUnmount(() => stopShareMove?.());
     @resize-end="onResizeEnd"
     @update:content-scale="onContentScale"
   >
-    <ContractPackageWidget
+    <div v-if="originalUpdate" class="original-updated" role="status" data-interactive>
+      <span class="original-updated-text">
+        Original updated ({{ originalUpdate.from }} → {{ originalUpdate.to }})
+      </span>
+      <button
+        type="button"
+        @click="$emit('update-from-original', originalUpdate.builtinId, def.id)"
+      >
+        Update in Wizard
+      </button>
+      <button type="button" @click="keepMine">Keep mine</button>
+      <button type="button" @click="$emit('reset-to-original', originalUpdate.builtinId)">
+        Reset
+      </button>
+    </div>
+    <ScopedInstanceId
       v-if="isContractPackage && def.runtimeEntryUrl"
-      :package-id="def.id"
-      :entry-url="def.runtimeEntryUrl"
-    />
+      :id="copyStateInstanceId(def, instance.instanceId)"
+      :key="copyStateInstanceId(def, instance.instanceId)"
+    >
+      <ContractPackageWidget :package-id="def.id" :entry-url="def.runtimeEntryUrl" />
+    </ScopedInstanceId>
     <RuntimeExtensionFrame
       v-else-if="isRuntime && def.runtimeEntryUrl"
       :key="connectionEpoch"
@@ -354,14 +490,30 @@ onBeforeUnmount(() => stopShareMove?.());
       :instance-id="instance.instanceId"
       :entry-url="def.runtimeEntryUrl"
       :granted-permissions="def.grantedPermissions ?? []"
+      :settings-saved="frameSettingsSaved"
+      @settings="onFrameSettings"
     />
     <component v-else-if="def.component" :is="def.component" v-bind="widgetProps" />
     <template v-if="def.menuComponent" #menu>
       <component :is="def.menuComponent" />
     </template>
     <template v-if="hasSettings" #settings>
-      <component v-if="def.settingsComponent" :is="def.settingsComponent" />
-      <CockpitWidgetSettings v-else-if="contractSettingsId" :definition-id="contractSettingsId" />
+      <ConfigForm
+        v-if="frameSettings"
+        :key="frameSettingsEpoch"
+        :schema="frameSettings.schema"
+        :missing="[]"
+        :values="frameSettings.values"
+        @save="saveFrameSettings"
+      />
+      <component v-if="def.settingsComponent && (def.origin !== 'runtime' || runtimePanelHasContent)" :is="def.settingsComponent" />
+      <ScopedInstanceId
+        v-else-if="contractSettingsId"
+        :id="copyStateInstanceId(def, instance.instanceId)"
+        :key="copyStateInstanceId(def, instance.instanceId)"
+      >
+        <CockpitWidgetSettings :definition-id="contractSettingsId" />
+      </ScopedInstanceId>
       <div v-if="instance.chat" class="chat-grant">
         <span>Chat sends this widget's data to {{ instance.chat.model }}.</span>
         <button type="button" @click="$emit('update:chat', null)">Revoke</button>
@@ -380,6 +532,28 @@ onBeforeUnmount(() => stopShareMove?.());
 </template>
 
 <style scoped>
+.original-updated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  background: rgba(255, 205, 120, 0.14);
+  color: rgba(255, 205, 120, 0.95);
+}
+.original-updated-text { flex: 1 1 auto; }
+.original-updated button {
+  all: unset;
+  cursor: pointer;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(var(--fg-rgb), 0.9);
+}
+.original-updated button:hover { background: rgba(255, 255, 255, 0.16); }
 .instance-share-stage, .instance-share-card { display: contents; }
 .instance-share-stage--open {
   display: flex;

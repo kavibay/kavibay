@@ -4,15 +4,20 @@ import { computed, onUnmounted, ref, useId } from "vue";
 import { holdHostDismiss } from "@sdk/hostDismiss";
 import { PlugIcon } from "@sdk/icons";
 import {
+  connectMcpClient,
+  detectMcpClients,
   getMcpServerStatus,
   retryMcpServer,
   setMcpServerEnabled,
+  type McpClientId,
+  type McpClientInfo,
   type McpServerStatus,
 } from "@sdk/mcp/mcpServerApi";
 import {
   buildClaudeCodeCommand,
   buildClaudeDesktopConfigSnippet,
   buildCodexCommand,
+  buildMcpSetupPrompt,
   buildMcpUrl,
   MCP_DEFAULT_PORT,
   MCP_STATUS_POLL_MS,
@@ -36,6 +41,54 @@ const presentation = computed(() => status.value
   : { label: requestError.value ? "Unavailable" : "Checking…", tone: "neutral" });
 const serverUrl = computed(() => status.value?.url ?? buildMcpUrl(MCP_DEFAULT_PORT));
 const tokenRequired = computed(() => status.value?.tokenRequired === true);
+const setupPrompt = computed(() => buildMcpSetupPrompt(serverUrl.value, tokenRequired.value));
+const claudeCodeCommand = computed(() => buildClaudeCodeCommand(serverUrl.value, tokenRequired.value));
+const codexCommand = computed(() => buildCodexCommand(serverUrl.value, tokenRequired.value));
+/** Which text was just copied, so only that button says "Copied". */
+const copied = ref<string | null>(null);
+const copyError = ref<string | null>(null);
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+/** Coding agents found on this computer; `null` while looking. */
+const clients = ref<McpClientInfo[] | null>(null);
+const connecting = ref<McpClientId | null>(null);
+const clientError = ref<string | null>(null);
+const installedClients = computed(() => (clients.value ?? []).filter((c) => c.state !== "notFound"));
+
+/** Look for Claude Code and Codex; quietly none outside the desktop app. */
+async function refreshClients(): Promise<void> {
+  if (!("__TAURI_INTERNALS__" in window)) {
+    clients.value = [];
+    return;
+  }
+  try {
+    clients.value = await detectMcpClients();
+  } catch {
+    clients.value = [];
+  }
+}
+
+/** One click: the agent's own CLI adds Kavibay to its user-wide config. */
+async function connectClient(id: McpClientId): Promise<void> {
+  if (connecting.value) return;
+  connecting.value = id;
+  clientError.value = null;
+  try {
+    const next = await connectMcpClient(id);
+    clients.value = (clients.value ?? []).map((c) => (c.id === id ? next : c));
+  } catch (error) {
+    clientError.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    connecting.value = null;
+  }
+}
+
+function clientButtonLabel(client: McpClientInfo): string {
+  if (connecting.value === client.id) return "Connecting…";
+  if (client.state === "connected") return "Connected";
+  if (client.state === "outdated") return "Update";
+  return "Connect";
+}
+
 const busy = computed(() => pending.value || status.value?.state === "starting" || status.value?.state === "stopping");
 
 /** Poll only while this dialog is open, without overlapping requests. */
@@ -90,6 +143,21 @@ async function runAction(operation: () => Promise<McpServerStatus>): Promise<voi
   }
 }
 
+/** Copy and acknowledge only a successful write; a failure says so instead. */
+async function copy(text: string, key: string): Promise<void> {
+  clearTimeout(copiedTimer);
+  copyError.value = null;
+  try {
+    if (!navigator.clipboard) throw new Error("Clipboard access is unavailable.");
+    await navigator.clipboard.writeText(text);
+    copied.value = key;
+    copiedTimer = setTimeout(() => { copied.value = null; }, 1600);
+  } catch (error) {
+    copied.value = null;
+    copyError.value = `Could not copy: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 /** Persist the inverse of the backend's current preference. */
 function toggleServer(): void {
   const enabled = !status.value?.desiredEnabled;
@@ -103,12 +171,17 @@ function show(): void {
   releaseDismiss = holdHostDismiss("wizard-mcp-help");
   status.value = null;
   requestError.value = null;
+  clientError.value = null;
   void refreshStatus();
+  void refreshClients();
 }
 
 /** Release the host gesture hold on every close path, including disposal. */
 function release(): void {
   clearTimeout(pollTimer);
+  clearTimeout(copiedTimer);
+  copied.value = null;
+  copyError.value = null;
   requestVersion += 1;
   releaseDismiss?.();
   releaseDismiss = undefined;
@@ -184,25 +257,68 @@ onUnmounted(release);
           </li>
           <li>
             <h3>Connect your client</h3>
-            <p>
-              Run the command for your client in a terminal to add Kavibay as a
-              <strong>Streamable HTTP</strong> server.
+            <template v-if="installedClients.length">
+              <p>Found on this computer. One click adds Kavibay to it:</p>
+              <div v-for="client in installedClients" :key="client.id" class="mcp-help-client">
+                <span>{{ client.name }}</span>
+                <span v-if="client.state === 'outdated'" class="mcp-help-client-note">old address</span>
+                <button
+                  type="button"
+                  class="mcp-help-copy"
+                  :class="{ 'mcp-help-copy--primary': client.state !== 'connected' }"
+                  :disabled="client.state === 'connected' || connecting !== null || tokenRequired"
+                  @click="connectClient(client.id)"
+                >{{ clientButtonLabel(client) }}</button>
+              </div>
+              <p v-if="clientError" class="mcp-help-error" role="alert">{{ clientError }}</p>
+              <p v-if="tokenRequired">
+                One-click connect works without a token. Turn the token off in
+                MCP settings, or use the prompt below.
+              </p>
+              <p v-else-if="installedClients.some((c) => c.state === 'connected')">
+                Start a new session in your agent to use Kavibay.
+              </p>
+              <p>Using another agent? Paste this prompt into it instead:</p>
+            </template>
+            <p v-else>
+              Easiest: copy this prompt and paste it into Claude Code, Codex or
+              another coding agent. It sets up the connection for you.
             </p>
-            <p v-if="!status?.url">These examples use the default port. Start the server to show its current address.</p>
-            <div class="mcp-help-address">
-              <span>Claude Code</span>
-              <code>{{ buildClaudeCodeCommand(serverUrl, tokenRequired) }}</code>
+            <div class="mcp-help-prompt">
+              <pre><code>{{ setupPrompt }}</code></pre>
+              <button
+                type="button"
+                class="mcp-help-copy mcp-help-copy--primary"
+                @click="copy(setupPrompt, 'prompt')"
+              >{{ copied === 'prompt' ? 'Copied' : 'Copy prompt' }}</button>
             </div>
-            <div class="mcp-help-address">
-              <span>Codex</span>
-              <code>{{ buildCodexCommand(serverUrl, tokenRequired) }}</code>
-            </div>
+            <p v-if="!status?.url">This uses the default port. Start the server to show its current address.</p>
             <p v-if="tokenRequired">
-              This server requires a token. Put yours in place of
-              <code>{{ MCP_TOKEN_PLACEHOLDER }}</code>; Codex reads it from
-              <code>{{ MCP_TOKEN_ENV_VAR }}</code>. A lost token can be replaced in Settings.
+              This server requires a token. Your agent will ask for it; a lost
+              token can be replaced in Settings.
             </p>
-            <p>For Codex, you can also copy the configuration from Settings.</p>
+            <p v-if="copyError" class="mcp-help-error" role="alert">{{ copyError }}</p>
+            <details class="mcp-help-desktop">
+              <summary>Prefer the terminal? Run the command yourself</summary>
+              <div class="mcp-help-address">
+                <span>Claude Code</span>
+                <code>{{ claudeCodeCommand }}</code>
+                <button type="button" class="mcp-help-copy" @click="copy(claudeCodeCommand, 'claude')">
+                  {{ copied === 'claude' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+              <div class="mcp-help-address">
+                <span>Codex</span>
+                <code>{{ codexCommand }}</code>
+                <button type="button" class="mcp-help-copy" @click="copy(codexCommand, 'codex')">
+                  {{ copied === 'codex' ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+              <p v-if="tokenRequired">
+                Put your token in place of <code>{{ MCP_TOKEN_PLACEHOLDER }}</code>;
+                Codex reads it from <code>{{ MCP_TOKEN_ENV_VAR }}</code>.
+              </p>
+            </details>
             <!-- The chat app cannot take an HTTP server on localhost, so it
                  needs a bridge. Folded: most people here use Claude Code or
                  Codex, and the setup is long for the few who need it. -->
@@ -443,6 +559,85 @@ code {
   margin: 10px 0;
 }
 
+.mcp-help-client {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: 8px;
+  background: rgba(var(--fg-rgb), 0.04);
+}
+
+.mcp-help-client > span:first-child {
+  flex: 1;
+  color: rgba(var(--fg-rgb), 0.85);
+}
+
+.mcp-help-client-note {
+  color: rgb(220, 166, 80);
+  font-size: 11px;
+}
+
+.mcp-help-copy:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mcp-help-prompt {
+  position: relative;
+  margin: 10px 0;
+}
+
+.mcp-help-prompt pre {
+  max-height: 140px;
+  overflow-y: auto;
+  padding-bottom: 40px;
+}
+
+.mcp-help-prompt .mcp-help-copy {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+
+.mcp-help-address {
+  position: relative;
+  padding-right: 64px;
+}
+
+.mcp-help-address .mcp-help-copy {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+}
+
+.mcp-help-copy {
+  padding: 4px 9px;
+  border: 1px solid rgba(var(--fg-rgb), 0.12);
+  border-radius: 6px;
+  background: rgba(var(--fg-rgb), 0.08);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mcp-help-copy:hover {
+  background: rgba(var(--fg-rgb), 0.14);
+}
+
+.mcp-help-copy--primary {
+  border-color: transparent;
+  background: rgb(62, 142, 96);
+  color: #fff;
+}
+
+.mcp-help-copy--primary:hover {
+  background: rgb(72, 160, 110);
+}
+
 .mcp-help-desktop summary {
   color: rgba(var(--fg-rgb), 0.7);
   cursor: pointer;
@@ -452,6 +647,7 @@ code {
   color: rgba(var(--fg-rgb), 0.95);
 }
 
+.mcp-help-prompt pre,
 .mcp-help-desktop pre {
   margin: 0;
   padding: 10px 12px;
@@ -493,6 +689,7 @@ blockquote {
 
 .mcp-help-switch:focus-visible,
 .mcp-help-settings:focus-visible,
+.mcp-help-copy:focus-visible,
 .mcp-help-trigger:focus-visible {
   outline: 2px solid rgba(var(--fg-rgb), 0.5);
   outline-offset: 3px;

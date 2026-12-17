@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Alarm</title>
+    <style>
+      html, body { margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: var(--text, rgba(255, 255, 255, 0.92)); }
+      .list { display: flex; flex-direction: column; gap: 6px; }
+      .row { position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px;
+        background: var(--fill, rgba(255, 255, 255, 0.06)); }
+      .row.ringing { background: rgba(224, 122, 95, 0.22); }
+      .row.off .time, .row.off .label { opacity: 0.45; }
+      input { min-width: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; padding: 2px 4px; }
+      input:focus { outline: none; border-color: var(--border-strong, rgba(255, 255, 255, 0.28)); background: var(--inset-bg, rgba(0, 0, 0, 0.2)); }
+      .time { width: 58px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .label { flex: 1; font-size: 12px; color: var(--text-muted, rgba(255, 255, 255, 0.6)); }
+      .label::placeholder { color: var(--text-faint, rgba(255, 255, 255, 0.35)); }
+      .icon { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: none; border-radius: 8px;
+        background: transparent; color: var(--text-muted, rgba(255, 255, 255, 0.55)); cursor: pointer; }
+      .icon:hover { background: var(--fill-hover, rgba(255, 255, 255, 0.1)); color: var(--text, rgba(255, 255, 255, 0.9)); }
+      .icon svg { width: 14px; height: 14px; }
+      .switch { flex: none; position: relative; width: 30px; height: 18px; border: none; border-radius: 999px; padding: 0; cursor: pointer;
+        background: var(--border-strong, rgba(255, 255, 255, 0.25)); transition: background 0.15s ease; }
+      .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s ease; }
+      .switch.on { background: #e07a5f; }
+      .switch.on::after { transform: translateX(12px); }
+      .dismiss { flex: none; padding: 4px 10px; border: none; border-radius: 999px; background: #e07a5f; color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .menu { position: absolute; right: 8px; top: 100%; z-index: 5; margin-top: 2px; display: flex; flex-direction: column; min-width: 150px; padding: 4px;
+        border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-radius: 12px; background: rgb(var(--surface-bg-rgb, 30, 30, 34)); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+      .menu button { text-align: left; padding: 6px 8px; border: none; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+      .menu button:hover, .menu button.active { background: var(--fill-hover, rgba(255, 255, 255, 0.1)); }
+      .add { width: 100%; padding: 8px; border: 1px dashed var(--border, rgba(255, 255, 255, 0.16)); border-radius: 14px; background: transparent;
+        color: var(--text-muted, rgba(255, 255, 255, 0.6)); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .add:hover { color: var(--text, rgba(255, 255, 255, 0.9)); background: var(--fill, rgba(255, 255, 255, 0.06)); }
+    </style>
+  </head>
+  <body>
+    <div class="list" id="list"></div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

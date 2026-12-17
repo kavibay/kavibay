@@ -15,7 +15,7 @@
  * - CI: scripts/runtimeSandboxGuard.assert.mjs greps this file for the
  *   forbidden same-origin sandbox token and requires the static attribute.
  */
-import { forwardFrameZoom } from "../host/contentZoom";
+import { forwardFrameContextMenu, forwardFrameZoom } from "../host/contentZoom";
 import "./frameViewport.css";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useWizardPreviewPicker } from "../extension-host/wizardPreviewPicker";
@@ -27,6 +27,8 @@ import {
   httpFailure,
   isExtToHost,
   NETWORK_DECLARED_PERM,
+  clipboardRefusal,
+  openOutcome,
   popOutcome,
   type HostToExt,
   type HttpCallResult,
@@ -36,6 +38,9 @@ import { tauriWidgetCapabilityTransport } from "../extension-host/tauriWidgetCap
 import { reportContentOverflow } from "../host/contentOverflow";
 import { accessProblemFor, type AccessProblem } from "./accessProblem";
 import RuntimeAccessBar from "./RuntimeAccessBar.vue";
+import { frameTheme, watchFrameTheme } from "./frameTheme";
+import { frameSettingsFrom, type FrameSettings } from "./frameSettings";
+import type { SandboxTheme } from "../extension-host/sandboxTheme";
 
 const props = defineProps<{
   extId: string;
@@ -44,6 +49,16 @@ const props = defineProps<{
   storageExtId?: string;
   entryUrl: string;
   grantedPermissions: string[];
+  /**
+   * Settings the person saved in the card's popover; each new object is sent
+   * to the package (`kavibay.settings.onChange`).
+   */
+  settingsSaved?: Record<string, unknown> | null;
+}>();
+
+const emit = defineEmits<{
+  /** The package's declared settings (`kavibay.settings.define`), or null for none. */
+  (event: "settings", settings: FrameSettings | null): void;
 }>();
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
@@ -57,7 +72,11 @@ watch(() => props.entryUrl, () => { runId.value = crypto.randomUUID(); });
  * `accessProblem.ts`. Any successful call clears it, and so does a new run.
  */
 const accessProblem = ref<AccessProblem | null>(null);
-watch(runId, () => { accessProblem.value = null; });
+watch(runId, () => { accessProblem.value = null; emit("settings", null); });
+watch(() => props.settingsSaved, (values) => {
+  // The saved values arrive as a Vue proxy, which postMessage cannot clone.
+  if (values) postToExt({ type: "kavibay.ext.settings.values", values: JSON.parse(JSON.stringify(values)) });
+});
 function noteAccess(result: HttpCallResult) {
   accessProblem.value = result.ok ? null : accessProblemFor(result.code);
 }
@@ -69,6 +88,50 @@ function retryAccess() {
 
 /** When this frame last raised the window; see `POP_COOLDOWN_MS`. */
 let lastPopAt: number | null = null;
+/** When this frame last opened a link; see `OPEN_COOLDOWN_MS`. */
+let lastOpenAt: number | null = null;
+
+/** Write the clipboard for the frame, which cannot reach it itself. */
+async function runClipboardWrite(requestId: string, text: string) {
+  const refusal = clipboardRefusal(props.grantedPermissions, text);
+  if (refusal) {
+    postToExt({ type: "kavibay.ext.clipboard.result", requestId, ok: false, error: refusal });
+    return;
+  }
+  try {
+    await tauriWidgetCapabilityTransport.clipboardWriteText(text);
+    postToExt({ type: "kavibay.ext.clipboard.result", requestId, ok: true });
+  } catch (error) {
+    postToExt({
+      type: "kavibay.ext.clipboard.result",
+      requestId,
+      ok: false,
+      error: error instanceof Error ? error.message : "clipboard is unavailable",
+    });
+  }
+}
+
+/** Open an https link in the browser, the same path as the built-ins' `openExternal`. */
+async function runOpenExternal(requestId: string, url: string) {
+  const now = Date.now();
+  const outcome = openOutcome(props.grantedPermissions, url, lastOpenAt, now);
+  if ("error" in outcome) {
+    postToExt({ type: "kavibay.ext.open.result", requestId, ok: false, error: outcome.error });
+    return;
+  }
+  lastOpenAt = now;
+  try {
+    await tauriWidgetCapabilityTransport.openExternal(outcome.url);
+    postToExt({ type: "kavibay.ext.open.result", requestId, ok: true });
+  } catch (error) {
+    postToExt({
+      type: "kavibay.ext.open.result",
+      requestId,
+      ok: false,
+      error: error instanceof Error ? error.message : "could not open the link",
+    });
+  }
+}
 
 /** Post a host→ext reply into the iframe (only if still mounted). */
 function postToExt(msg: HostToExt) {
@@ -117,11 +180,20 @@ function onMessage(event: MessageEvent) {
   const frameWin = iframeRef.value?.contentWindow;
   if (!frameWin || event.source !== frameWin) return;
   if (forwardFrameZoom(iframeRef.value, event)) return;
+  if (forwardFrameContextMenu(iframeRef.value, event)) return;
   if (!isExtToHost(event.data)) return;
 
   const message = event.data;
   if (message.type === "kavibay.ext.http.call") {
     void runHttpCall(message.requestId, message.endpointId, message.args);
+    return;
+  }
+  if (message.type === "kavibay.ext.clipboard.write") {
+    void runClipboardWrite(message.requestId, message.text);
+    return;
+  }
+  if (message.type === "kavibay.ext.open") {
+    void runOpenExternal(message.requestId, message.url);
     return;
   }
 
@@ -172,6 +244,11 @@ function onMessage(event: MessageEvent) {
    * Reported for this frame, never for whichever id the payload claims, for the
    * same reason faults are.
    */
+  if (message.type === "kavibay.ext.settings.define") {
+    emit("settings", frameSettingsFrom(message.fields, message.values));
+    return;
+  }
+
   if (message.type === "kavibay.ext.content-size") {
     reportContentOverflow(iframeRef.value, message.height);
     return;
@@ -196,12 +273,32 @@ function onMessage(event: MessageEvent) {
   if (reply) postToExt(reply);
 }
 
+/**
+ * The host's tokens for this frame, applied by `frameGestures.js`, which the
+ * host serves into every package document. A package that writes its colours
+ * as `rgba(var(--fg-rgb, 232, 232, 234), 0.92)` then follows the mode and the
+ * ink of a coloured card; one that writes literals is untouched.
+ */
+function postTheme(theme: SandboxTheme) {
+  iframeRef.value?.contentWindow?.postMessage({ type: "kavibay.ext.theme", theme }, "*");
+}
+
+/** Each load is a new document with none of the tokens yet. */
+function onFrameLoad() {
+  postTheme(frameTheme(iframeRef.value));
+}
+
+let stopThemeWatch: (() => void) | undefined;
+
 onMounted(() => {
   window.addEventListener("message", onMessage);
+  stopThemeWatch = watchFrameTheme(() => iframeRef.value, postTheme);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("message", onMessage);
+  stopThemeWatch?.();
+  stopThemeWatch = undefined;
 });
 </script>
 
@@ -214,6 +311,7 @@ onBeforeUnmount(() => {
       :title="`Runtime extension ${extId}`"
       sandbox="allow-scripts"
       referrerpolicy="no-referrer"
+      @load="onFrameLoad"
     />
     <RuntimeAccessBar
       v-if="accessProblem"

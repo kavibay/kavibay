@@ -1,0 +1,20 @@
+{
+  "name": "weather-custom",
+  "version": "1.0.0",
+  "displayName": "Weather (customized)",
+  "description": "Your own copy of the built-in Weather. Change it in the Wizard.",
+  "engines": { "kavibay": "^0.1" },
+  "basedOn": { "builtin": "weather", "version": "1.0.0" },
+  "widget": {
+    "name": "weather",
+    "displayName": "Weather (customized)",
+    "description": "Current weather for a chosen location.",
+    "defaultSize": { "w": 4, "h": 3 },
+    "requires": {
+      "providers": [{ "id": "kavibay.weather/weather", "queries": ["forecast"] }]
+    },
+    "configuration": {
+      "location": { "type": "string", "label": "Location", "required": true, "default": "Berlin" }
+    }
+  }
+}

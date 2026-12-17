@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pomodoro</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: var(--text, rgba(255, 255, 255, 0.92)); }
+      .pomodoro { --accent: #e07a5f; position: relative; width: 100%; height: 100%; container-type: inline-size; }
+      .layout { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+      .timer { display: flex; justify-content: center; }
+      .ring-wrap { position: relative; width: 180px; height: 180px; margin: 8px auto 0; }
+      .ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+      .ring-track { fill: none; stroke: var(--fill, rgba(255, 255, 255, 0.08)); stroke-width: 8; }
+      .ring-progress { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
+      .ticks { transform: rotate(90deg); transform-origin: 60px 60px; }
+      .ticks line { stroke: var(--border-strong, rgba(255, 255, 255, 0.22)); stroke-width: 1; }
+      .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+      .phase { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+      .time { margin: 4px 0 0; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; line-height: 1.1; }
+      .status { margin: 6px 0 0; font-size: 12px; color: var(--text-muted, rgba(255, 255, 255, 0.5)); }
+      .sidebar { display: flex; flex-direction: column; }
+      .label { margin: 0; color: var(--text-faint, rgba(255, 255, 255, 0.48)); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+      .count { margin: 6px 0 0; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .count span { color: var(--text-faint, rgba(255, 255, 255, 0.42)); font-size: 16px; font-weight: 500; }
+      .dots { display: flex; justify-content: center; gap: 8px; margin: 12px 0 14px; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fill-hover, rgba(255, 255, 255, 0.15)); }
+      .dot.on { background: var(--accent); }
+      .actions { display: flex; flex-direction: column; gap: 8px; }
+      .btn { width: 100%; padding: 10px 14px; border: none; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .btn-accent { background: var(--accent); color: #fff; }
+      .btn-ghost { background: transparent; color: var(--text-muted, rgba(255, 255, 255, 0.55)); }
+      .btn-ghost:hover { color: var(--text, rgba(255, 255, 255, 0.9)); }
+      @container (min-width: 500px) {
+        .layout { display: grid; grid-template-columns: minmax(260px, 3fr) minmax(190px, 2fr); align-items: stretch; }
+        .timer { min-height: 0; padding-right: 18px; border-right: 1px solid var(--border, rgba(255, 255, 255, 0.09)); }
+        .ring-wrap { width: min(100%, 240px); height: auto; aspect-ratio: 1; margin: auto; }
+        .sidebar { min-width: 0; padding-left: 18px; }
+        .dots { justify-content: flex-start; }
+        .actions { margin-top: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pomodoro" id="root">
+      <div class="layout">
+        <div class="timer">
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-track" cx="60" cy="60" r="54" />
+              <circle class="ring-progress" id="progress" cx="60" cy="60" r="54" />
+              <g class="ticks" id="ticks"></g>
+            </svg>
+            <div class="center">
+              <p class="phase" id="phase">Focus</p>
+              <p class="time" id="time">25:00</p>
+              <p class="status" id="status">Ready</p>
+            </div>
+          </div>
+        </div>
+        <aside class="sidebar">
+          <p class="label">Focus sessions</p>
+          <p class="count"><b id="count">0</b> <span>/ 4</span></p>
+          <div class="dots" id="dots" aria-label="Focus sessions"></div>
+          <div class="actions">
+            <button type="button" class="btn btn-accent" id="run">Start</button>
+            <button type="button" class="btn btn-ghost" id="reset">Reset</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

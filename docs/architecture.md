@@ -385,6 +385,76 @@ The folder name **must** equal the manifest's identifier in both cases —
 `manifest.name` for a first-party extension, `manifest.id` for a runtime package.
 There is no registry file to edit anywhere.
 
+### Customized copies of built-ins
+
+A built-in is never edited. A customized copy is an ordinary package (either
+format) whose manifest names the built-in it came from:
+
+```json
+"basedOn": { "builtin": "clock", "version": "1.0.0" }
+```
+
+`builtin` is the catalog id (`replaces`, else the definition id). Validated in
+`parse_based_on` (Rust) and `parseBasedOn` (`manifestValidate.ts`); malformed is
+`invalid_based_on`. The claim alone does nothing. The person turns it on in
+Settings → Extensions ("Use instead of original"), which stores
+`replacesBuiltin` on the package's install record
+(`runtime_extensions_override_set`; Rust refuses a package that is not enabled
+or whose `basedOn` names another built-in). From then on
+`resolveExtension(<builtin>)` returns the package, `getInstanceExtension`
+hides the built-in from card-scoped hooks, and the palette shows one row under
+the built-in's id. "Reset to original" (card menu or Settings) clears the
+record: the built-in's cards come back with their untouched data, and the
+package stays installed.
+
+The copy runs with its own grants only, never the built-in's capabilities.
+Gallery, Widget Wizard and Calculator cannot be replaced
+(`runtime/builtinOverride.ts`). Try it with `examples/clock-custom/`.
+
+- **Both formats.** A built-in without accounts becomes a runtime package; one
+  with `requires.providers` becomes a contract package (`copyFormatFor`). A
+  contract copy keeps its `ctx.data`, config and account bindings under
+  `<package>~<card>` (`copyStateInstanceId`, provided by `ScopedInstanceId.vue`
+  around the widget body and its settings), so it never shares the built-in's
+  cells. `connections_prune` keeps `widget:<package>~<card>` while the card
+  exists. A contract copy cannot keep `alarm` (no `background.pop`).
+- **Data comes along once.** When a copy starts standing in, each card's
+  `ctx.data` cells and settings are written into the copy's storage as
+  `{ "fromBuiltin": { builtin, version, data, config } }` — only if the copy has
+  nothing for that card yet (`seedCopyFromBuiltin`). The built-in's cells are
+  never touched; they are what Reset returns to.
+- **"Customize…"** on a built-in's card opens the Wizard on a new project and
+  sends the copy request at once (no stop in the composer), with the built-in's
+  source and the rules above attached to that first turn only
+  (`runtime/customizeBuiltin.ts`, `WizardCapability.builtinStarter`). The
+  Wizard runs in a trimmed "Customize…" mode (`customizeMode`): no sidebar,
+  name or code tabs, one "What should be different?" field with starting
+  chips, and **Apply**, which saves and enables the copy and then calls
+  `WizardCapability.useCopyForBuiltin` so it stands in at once. "Full Wizard"
+  leaves the mode. Changes come in follow-up turns.
+- **Ready-made copies.** A built-in with a folder in `builtin-copies/<id>/`
+  (a runtime package with matching `basedOn`) skips the model entirely: the
+  copy is written as a draft and opens at once; only changes use the model,
+  with the short rules from `composeCopyRules`. An existing copy is opened,
+  never overwritten. `builtinVersions.assert.mjs` fails when a copy's
+  `basedOn.version` falls behind its built-in. Runtime copies: `alarm`, `clock`, `emoji-picker`, `notes`, `pomodoro`,
+  `redacted`, `snake`, `snippets`, `stocks`, `stopwatch`, `time-tracker`,
+  `timer`, `todo`; contract copies: `calendar`, `github-actions`, `tado`,
+  `weather`. `moodist` is not customizable (bundled sounds, plays hidden);
+  Spotify's playlists widget is dev-only and has no catalog id to copy.
+  Offered only where the copy's format has an equivalent for every capability
+  (`alarm` → `background.pop` in runtime copies only, `http` → `api.json`,
+  `clipboard` → `clipboard.write`, `openExternal` → `open.external` in runtime
+  copies and the providers' link hosts in contract copies). A built-in's
+  `ctx.sharedData` (Snippets' library, Snake's high score, Emoji's recents)
+  rides along per card as `fromBuiltin.shared`.
+- **"Original updated."** A stand-in whose `basedOn.version` differs from the
+  shipping built-in shows a bar: Update in Wizard (opens the copy with the new
+  source), Keep mine (quiet until the next version), Reset.
+  `scripts/builtinVersions.assert.mjs` fails when an extension's source changes
+  without a version bump; after bumping, run it with `--update` to record the
+  new state in `extensions/versions.lock.json`.
+
 ## Getting data
 
 Three paths, in order of how much machinery they cost:

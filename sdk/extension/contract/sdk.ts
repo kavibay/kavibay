@@ -437,6 +437,13 @@ export interface WizardCapability {
   runtimeReadPackage<T = unknown>(id: string): Promise<T>;
   runtimeDeletePackage(id: string): Promise<void>;
   /**
+   * Show the saved, enabled copy `id` on every card of built-in `builtin`
+   * instead of the original, or put the original back (`id: null`). Rust
+   * refuses a package whose manifest `basedOn` names another built-in.
+   * Optional: older hosts do not offer it.
+   */
+  useCopyForBuiltin?(builtin: string, id: string | null): Promise<void>;
+  /**
    * Write the widget's files to a zip somewhere outside the app.
    *
    * `null` means the save dialog was dismissed, which is not an error and must
@@ -467,6 +474,16 @@ export interface WizardCapability {
    * editor can name whose changes it just opened.
    */
   draftOpen<T = unknown>(id: string): Promise<T>;
+  /**
+   * What to start a "Customize…" project with for one built-in widget:
+   * `{ prompt, context }` — the composer text the person can edit, and the
+   * source and rules sent along with the first turn only. `null` when that
+   * built-in cannot be customized. Optional: older hosts do not offer it.
+   *
+   * With `updateFrom` — an existing copy's `basedOn.version` — the starter
+   * asks to bring the original's newer changes into that copy instead.
+   */
+  builtinStarter?<T = unknown>(catalogId: string, updateFrom?: string): Promise<T | null>;
   onDraftChanged(handler: (event: DraftChanged) => void): Promise<() => void>;
   draftPresence<T = DraftPresence[]>(): Promise<T>;
   onDraftPresenceChanged(handler: (event: DraftPresence) => void): Promise<() => void>;
