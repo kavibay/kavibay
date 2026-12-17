@@ -176,6 +176,13 @@ import {
 } from "./shortcutHints";
 import WidgetInstanceView from "./WidgetInstanceView.vue";
 import WidgetChatPanel from "./WidgetChatPanel.vue";
+// Agent drafts (Kavibay MCP) can be applied by themselves: watched from the start.
+void Promise.resolve().then(startAgentDraftWatch);
+// And who is working on which widget right now: the card shows the agent's mark.
+void Promise.resolve().then(startAgentPresenceWatch);
+import { changeWorking, startAgentDraftWatch } from "./quickEditChat";
+import { agentAtWork, startAgentPresenceWatch } from "./agentPresence";
+import McpClientMark from "@sdk/brand/McpClientMark.vue";
 import { dropWidgetChat } from "./widgetChatSessions";
 import DemoHotkeyOverlay from "./DemoHotkeyOverlay.vue";
 import { kavibayCockpitOpen, type CockpitTrigger } from "./cockpitSession";
@@ -3626,6 +3633,8 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
         :class="{
           'widget-anchor-scale--preview':
             previewInstanceId === instance.instanceId || focusPopInstanceId === instance.instanceId,
+          'widget-anchor-scale--working':
+            changeWorking(instance.instanceId, defFor(instance.typeId)?.id) || Boolean(agentAtWork(defFor(instance.typeId)?.id)),
         }"
       >
         <WidgetInstanceView
@@ -3656,6 +3665,26 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
           @toggle-chat="chatOpenId = chatOpenId === instance.instanceId ? null : instance.instanceId"
           @update:chat="onChatGrant(instance.instanceId, $event)"
         />
+        <!-- A coding agent is changing this widget over Kavibay MCP: its mark, at work, in the middle. -->
+        <div
+          v-if="agentAtWork(defFor(instance.typeId)?.id)"
+          class="widget-agent"
+          :class="`widget-agent--${agentAtWork(defFor(instance.typeId)?.id)!.client ?? 'other'}`"
+          role="status"
+        >
+          <span class="widget-agent-disc">
+            <McpClientMark
+              v-if="agentAtWork(defFor(instance.typeId)?.id)!.client"
+              class="widget-agent-mark"
+              :client="agentAtWork(defFor(instance.typeId)?.id)!.client!"
+              :size="30"
+            />
+            <svg v-else class="widget-agent-mark" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="widget-agent-label">{{ agentAtWork(defFor(instance.typeId)?.id)!.name }} is working…</span>
+        </div>
       </div>
       <WidgetChatPanel
         v-if="chatOpenId === instance.instanceId && defFor(instance.typeId)"
@@ -3740,6 +3769,123 @@ provide("kavibayPaletteMovePointerdown", (event: PointerEvent) => {
 
 .widget-anchor-scale--preview {
   transform: scale(1.02);
+}
+
+/*
+  The Wizard's "working" ring (WidgetWizardPreviewHost.vue) while the card's
+  Change chat reworks it: a 1.5px ring 4px outside with a bright arc going
+  round. The scale wrapper's transform makes it the ring's containing block.
+*/
+@property --widget-working-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.widget-anchor-scale--working::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 5;
+  padding: 1.5px;
+  border-radius: calc(var(--surface-radius, 16px) + 4px);
+  background: conic-gradient(
+    from var(--widget-working-angle),
+    rgba(var(--fg-rgb), 0.08) 0deg,
+    rgba(var(--fg-rgb), 0.08) 250deg,
+    rgba(var(--fg-rgb), 0.7) 330deg,
+    rgba(var(--fg-rgb), 0.08) 360deg
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: widget-working-orbit 1.8s linear infinite;
+}
+/*
+  The agent at work, over the middle of the card: a soft veil, its mark in a
+  disc with an arc running round it, the mark itself ticking round in steps
+  and breathing, and a shimmering line under it. Clicks pass through.
+*/
+.widget-agent {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: var(--surface-radius, 16px);
+  background: rgba(var(--surface-bg-rgb), 0.45);
+  pointer-events: none;
+  animation: widget-agent-in 0.25s ease-out;
+}
+.widget-agent-disc {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--surface-bg-rgb));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: rgb(var(--fg-rgb));
+}
+.widget-agent--claude .widget-agent-disc { color: #d97757; }
+/* The arc running round the disc. */
+.widget-agent-disc::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  padding: 2px;
+  border-radius: 50%;
+  background: conic-gradient(from var(--widget-working-angle), transparent 0deg 220deg, currentColor 340deg, transparent 360deg);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: widget-working-orbit 1.1s linear infinite;
+}
+.widget-agent-mark {
+  animation: widget-agent-tick 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+/* A quarter turn, a squeeze, a rest: busy, not a loading spinner. */
+@keyframes widget-agent-tick {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(90deg) scale(0.78); }
+  50% { transform: rotate(90deg) scale(1.06); }
+  60%, 100% { transform: rotate(90deg) scale(1); }
+}
+.widget-agent-label {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(var(--surface-bg-rgb), 0.85);
+  font-size: 12px;
+  font-weight: 500;
+  color: transparent;
+  background-image: linear-gradient(90deg, rgba(var(--fg-rgb), 0.55) 35%, rgb(var(--fg-rgb)) 50%, rgba(var(--fg-rgb), 0.55) 65%);
+  background-size: 200% 100%;
+  background-clip: text;
+  animation: widget-agent-shimmer 1.4s linear infinite;
+}
+@keyframes widget-agent-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: 0 0; }
+}
+@keyframes widget-agent-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .widget-agent-mark, .widget-agent-disc::before, .widget-agent-label { animation: none; }
+  .widget-agent-label { color: rgba(var(--fg-rgb), 0.8); }
+}
+@keyframes widget-working-orbit {
+  to { --widget-working-angle: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .widget-anchor-scale--working::after {
+    animation: none;
+    background: rgba(var(--fg-rgb), 0.3);
+  }
 }
 
 /* Click-raised card — above idle widgets and the command palette. */

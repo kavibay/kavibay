@@ -21,9 +21,7 @@ import {
 import { getExtension } from "../extensions/registry";
 import { useWidgetData } from "@sdk/useWidgetData";
 import WidgetCard from "./WidgetCard.vue";
-import QuickEditBar from "./QuickEditBar.vue";
-import { quickEditAvailable } from "./quickEditBridge";
-import { useSettingsModal } from "../settings/useSettingsModal";
+import { quickEditAvailable, quickEditTargetFor } from "./quickEditBridge";
 import ScopedInstanceId from "./ScopedInstanceId.vue";
 import WidgetAppearanceSettings from "./WidgetAppearanceSettings.vue";
 import {
@@ -36,7 +34,7 @@ import {
 import { CORNER_SHAPE_SUPPORTED } from "../settings/appearanceLogic";
 import { useAppearance } from "../settings/useAppearance";
 import { connectionEpoch } from "../settings/credentials/connections";
-import { chatDefinition } from "./widgetChatSessions";
+import { chatDefinition, requestPanelMode } from "./widgetChatSessions";
 
 const props = defineProps<{
   instance: WidgetInstance;
@@ -120,40 +118,22 @@ const customizable = computed(
   () => props.def.origin === "builtin" && builtinCustomizeBlocker(props.instance.typeId) === null,
 );
 
-/**
- * "Change…": what the card's change field works on. A widget built in the
- * Wizard (a built-in's copy in use is one too), or a built-in the sandbox can
- * rebuild, whose ready-made copy is changed and then shown instead.
- */
-const quickEditTarget = computed((): { packageId?: string; builtin?: string } | null => {
-  if (wizardEditable.value) return { packageId: props.def.id };
-  if (customizable.value) return { builtin: props.instance.typeId };
-  return null;
-});
+/** "Ask or change" and "Change…" need something the Wizard can change, or a data chat. */
+const quickEditTarget = computed(() => quickEditTargetFor(props.def, props.instance.typeId));
 const quickEditSupported = ref(false);
 void quickEditAvailable().then((available) => (quickEditSupported.value = available)).catch(() => undefined);
-const quickEditOpen = ref(false);
+const canQuickEdit = computed(() => quickEditTarget.value !== null && quickEditSupported.value);
 
-/** Without a Wizard window (the web build) the change field is the Wizard itself. */
+/** "Change…" in the card menu: the side panel, opened on its Change tab. */
 function openQuickEdit() {
-  if (quickEditSupported.value) {
-    quickEditOpen.value = true;
-  } else if (wizardEditable.value) {
-    emit("edit-in-wizard", props.def.id);
-  } else {
-    emit("customize");
+  if (!canQuickEdit.value) {
+    // Without a Wizard window (the web build) the Wizard itself is the way.
+    if (wizardEditable.value) emit("edit-in-wizard", props.def.id);
+    else emit("customize");
+    return;
   }
-}
-
-const settingsModal = useSettingsModal();
-function openAiSettings() {
-  settingsModal.showSection("ai");
-}
-
-function quickEditToWizard(target: { packageId?: string; builtin?: string }) {
-  quickEditOpen.value = false;
-  if (target.packageId) emit("edit-in-wizard", target.packageId);
-  else if (target.builtin) emit("customize");
+  requestPanelMode(props.instance.instanceId, "change");
+  if (!props.chatOpen) emit("toggle-chat");
 }
 
 /**
@@ -387,7 +367,7 @@ onBeforeUnmount(() => stopShareMove?.());
     :can-edit-in-wizard="wizardEditable"
     :can-reset-to-original="Boolean(def.replacesBuiltin)"
     :can-customize="customizable"
-    :can-quick-edit="quickEditTarget !== null"
+    :can-quick-edit="canQuickEdit"
     :can-chat="canChat"
     :chat-open="chatOpen"
     @toggle-chat="$emit('toggle-chat')"
@@ -430,13 +410,6 @@ onBeforeUnmount(() => stopShareMove?.());
     @resize-end="onResizeEnd"
     @update:content-scale="onContentScale"
   >
-    <QuickEditBar
-      v-if="quickEditOpen && quickEditTarget"
-      :target="quickEditTarget"
-      @close="quickEditOpen = false"
-      @open-in-wizard="quickEditToWizard"
-      @open-ai-settings="openAiSettings"
-    />
     <div v-if="originalUpdate" class="original-updated" role="status" data-interactive>
       <span class="original-updated-text">
         Original updated ({{ originalUpdate.from }} → {{ originalUpdate.to }})

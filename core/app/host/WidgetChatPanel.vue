@@ -16,8 +16,11 @@ import {
   CHAT_IMAGE_TYPES, MAX_CHAT_IMAGES, imageProblem, imageSrc, readChatImage, type ChatAttachment,
 } from "./widgetChatImages";
 import {
-  askWidget, chatDefinition, chatSources, resetWidgetChat, stopWidgetChat, widgetChat, type WidgetChat,
+  askWidget, chatDefinition, chatSources, resetWidgetChat, stopWidgetChat, takePanelMode, widgetChat,
+  type WidgetChat,
 } from "./widgetChatSessions";
+import QuickEditBar from "./QuickEditBar.vue";
+import { openQuickEditInWizard, quickEditAvailable, quickEditTargetFor } from "./quickEditBridge";
 
 interface ModelOption {
   id: string;
@@ -35,6 +38,21 @@ const props = defineProps<{ instance: WidgetInstance; def: HostExtensionRef }>()
 const emit = defineEmits<{ grant: [model: string]; revoke: []; close: [] }>();
 
 const definitionId = computed(() => chatDefinition(props.def));
+
+// --- ask or change ---
+/**
+ * One panel for talking to a widget: "Ask" is the data chat, "Change" sends
+ * a change to the Wizard (QuickEditBar). A widget with only one of the two
+ * shows that one, without tabs.
+ */
+const changeTarget = computed(() => quickEditTargetFor(props.def, props.instance.typeId));
+const changeSupported = ref(false);
+void quickEditAvailable().then((available) => (changeSupported.value = available)).catch(() => undefined);
+const canAsk = computed(() => Boolean(definitionId.value));
+const canChange = computed(() => changeTarget.value !== null && changeSupported.value);
+const requestedMode = takePanelMode(props.instance.instanceId);
+const mode = ref<"ask" | "change">(requestedMode ?? (canAsk.value ? "ask" : "change"));
+const showChange = computed(() => mode.value === "change" || !canAsk.value);
 const sources = computed(() => (definitionId.value ? chatSources(definitionId.value) : []));
 
 const chat = ref<WidgetChat | null>(null);
@@ -188,17 +206,21 @@ onMounted(async () => {
     class="chat-panel"
     :class="{ 'chat-panel--left': flip }"
     data-interactive
-    aria-label="Chat about this widget's data"
+    aria-label="Ask about this widget or change it"
     @pointerdown.stop
     @keydown.stop
     @keydown.esc.prevent="emit('close')"
   >
     <header class="chat-head">
       <div class="chat-heading">
-        <span class="chat-title">Ask {{ def.title }}</span>
-        <span class="chat-subtitle">{{ currentModel?.label ?? "Widget data" }}</span>
+        <span class="chat-title">{{ showChange ? "Change" : "Ask" }} {{ def.title }}</span>
+        <span v-if="!showChange" class="chat-subtitle">{{ currentModel?.label ?? "Widget data" }}</span>
       </div>
-      <button v-if="chat" class="chat-action" type="button" :disabled="chat.busy" aria-label="New conversation" v-tip="'New conversation'" @click="newConversation">
+      <div v-if="canAsk && canChange" class="chat-tabs" role="tablist" aria-label="Ask or change">
+        <button type="button" role="tab" class="chat-tab" :aria-selected="!showChange" @click="mode = 'ask'">Ask</button>
+        <button type="button" role="tab" class="chat-tab" :aria-selected="showChange" @click="mode = 'change'">Change</button>
+      </div>
+      <button v-if="chat && !showChange" class="chat-action" type="button" :disabled="chat.busy" aria-label="New conversation" v-tip="'New conversation'" @click="newConversation">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 3l5 5M10 14l1-5L18 2l4 4-7 7-5 1Z" /></svg>
       </button>
       <button class="chat-action" type="button" aria-label="Close chat" v-tip="'Close chat'" @click="emit('close')">
@@ -206,7 +228,15 @@ onMounted(async () => {
       </button>
     </header>
 
-    <div v-if="!chat" class="chat-consent">
+    <QuickEditBar
+      v-if="showChange && changeTarget"
+      :target="changeTarget"
+      :session-key="instance.instanceId"
+      :title="def.title"
+      @open-in-wizard="openQuickEditInWizard"
+      @open-ai-settings="useSettingsModal().showSection('ai')"
+    />
+    <div v-else-if="!chat" class="chat-consent">
       <p>
         Kavibay sends this widget's data (<strong>{{ sources.join(", ") }}</strong>) and any images you attach to
         <template v-if="pickedModel"><strong>{{ recipient }}</strong> ({{ pickedModel.label }})</template>
@@ -318,6 +348,27 @@ onMounted(async () => {
   pointer-events: auto;
   line-height: 1.55;
 }
+.chat-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.06);
+}
+.chat-tab {
+  all: unset;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: rgba(var(--fg-rgb), 0.6);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chat-tab:hover { color: rgba(var(--fg-rgb), 0.9); }
+.chat-tab[aria-selected="true"] {
+  background: rgba(var(--fg-rgb), 0.14);
+  color: rgba(var(--fg-rgb), 0.95);
+}
+.chat-tab:focus-visible { outline: 1px solid rgba(var(--fg-rgb), 0.55); }
 .chat-panel--left {
   left: auto;
   right: calc(100% + 12px);

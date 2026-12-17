@@ -192,8 +192,9 @@ Every widget has these:
 Then add **one or two** of these, whichever fit the widget best — not all:
 
 - **Memory:** a streak, the last seven days, today against yesterday.
-- **Shaping:** the goal, the items or the units editable in the widget, behind
-  a small gear that swaps to a settings view.
+- **Shaping:** the goal or the units as settings (`kavibay.settings.define`),
+  which the card menu's "Settings" shows in the host's popover. Never draw a
+  settings view, gear or settings button inside the widget.
 - **Keyboard:** Enter adds and Escape cancels, where the widget takes text.
 
 Keep the first view calm and readable at a glance; extra depth goes one click
@@ -205,7 +206,7 @@ away, in a second view inside the same card. Aim for roughly 100–250 lines of
 /// A working runtime skeleton, so the parts every widget needs are copied
 /// rather than reinvented.
 ///
-/// Models rebuilt state, saving, undo, the settings view and the day boundary
+/// Models rebuilt state, saving, undo, settings and the day boundary
 /// on every widget, and got the same things wrong each time — "today" in UTC
 /// was the common one, which rolls the day over at 1 or 2 a.m. in Europe.
 /// Starting from this is less output and fewer of those mistakes. Runtime only:
@@ -214,7 +215,7 @@ const SKELETON_HINT: &str = r##"
 # Start from this skeleton
 
 Every runtime widget needs the same frame: inputs in state, one `render()`,
-save after each change, undo, a second view, and a day that ends at the
+save after each change, undo, settings, and a day that ends at the
 person's midnight. Start from this and build the widget on it; rename and
 extend freely, but keep its shape.
 
@@ -232,10 +233,6 @@ extend freely, but keep its shape.
       <button type="button" id="add">Add</button>
       <button type="button" id="undo">Undo</button>
     </section>
-    <section id="settings" hidden>
-      <label>Daily goal <input id="goal" type="number" min="1" /></label>
-    </section>
-    <button type="button" id="gear" aria-label="Settings">⚙</button>
     <script src="@kavibay/runtime.js"></script>
     <script src="app.js"></script>
   </body>
@@ -247,7 +244,8 @@ extend freely, but keep its shape.
 const DEFAULTS = { goal: 8, entries: [] };
 let state = structuredClone(DEFAULTS);
 let before = null; // the state before the last change, for Undo
-let view = "main";
+// Shown by the card menu's "Settings" in the host's popover; no gear in the widget.
+const SETTINGS = { goal: { type: "number", label: "Daily goal", default: DEFAULTS.goal } };
 
 const $ = (id) => document.getElementById(id);
 
@@ -258,11 +256,8 @@ function dayOf(date = new Date()) {
 }
 
 function render() {
-  $("main").hidden = view !== "main";
-  $("settings").hidden = view !== "settings";
   const today = state.entries.filter((entry) => entry.day === dayOf()).length;
   $("count").textContent = `${today} of ${state.goal}`;
-  $("goal").value = state.goal;
   $("undo").disabled = before === null;
 }
 
@@ -284,12 +279,9 @@ $("undo").addEventListener("click", () => {
   render();
   kavibay.storage.set(state).catch(() => {});
 });
-$("goal").addEventListener("change", (event) =>
-  change((s) => (s.goal = Math.max(1, Number(event.target.value) || DEFAULTS.goal))),
-);
-$("gear").addEventListener("click", () => {
-  view = view === "main" ? "settings" : "main";
-  render();
+kavibay.settings.onChange((values) => {
+  change((s) => (s.goal = Math.max(1, Number(values.goal) || DEFAULTS.goal)));
+  kavibay.settings.define(SETTINGS, { goal: state.goal });
 });
 
 // Left open overnight, the widget notices the new day by itself.
@@ -302,6 +294,7 @@ kavibay.storage
   .then((saved) => {
     if (saved) state = { ...DEFAULTS, ...saved };
     render();
+    kavibay.settings.define(SETTINGS, { goal: state.goal });
   })
   .catch(() => {});
 ```
