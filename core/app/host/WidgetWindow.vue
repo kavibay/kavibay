@@ -11,6 +11,7 @@ import { useRuntimeExtensions } from "../runtime/useRuntimeExtensions";
 import { useSettingsModal } from "../settings/useSettingsModal";
 import FloatingTipHost from "../system/FloatingTipHost.vue";
 import { widgetWindowInstanceId, type WidgetWindowRequest } from "./widgetWindow";
+import { classifyCtrlKey, emptyCtrlTapState, observeCtrlTap } from "./ctrlDoubleTap";
 
 /**
  * The whole document of a widget window: one widget, no desk.
@@ -115,9 +116,31 @@ onWizardPackagesChanged(() => {
   void emitTo("main", "widget-window:packages-changed").catch(console.error);
 });
 
+/**
+ * Ctrl double tap while this window has the focus. Rust's keyboard hook hears
+ * nothing while a Kavibay window is focused, so without this the toggle is dead
+ * as long as someone works in the Wizard (often on a second monitor). The rule
+ * is the cockpit's; Rust opens the cockpit as if its hook had seen the tap.
+ */
+let ctrlTap = emptyCtrlTapState();
+function onCtrlTapKey(event: KeyboardEvent) {
+  const observed = classifyCtrlKey(event.type as "keydown" | "keyup", event.key, event.repeat);
+  if (!observed) return;
+  const result = observeCtrlTap(ctrlTap, observed, event.timeStamp);
+  ctrlTap = result.state;
+  if (result.doubleTap) void invoke("ctrl_double_tap_from_window").catch(console.error);
+}
+/** A tap begun here and finished elsewhere is not a double tap. */
+function resetCtrlTap() {
+  ctrlTap = emptyCtrlTapState();
+}
+
 let unlistenRequest: UnlistenFn | undefined;
 onMounted(async () => {
   window.addEventListener("kavibay:run-runtime-widget", onRunRuntimeWidget);
+  window.addEventListener("keydown", onCtrlTapKey, true);
+  window.addEventListener("keyup", onCtrlTapKey, true);
+  window.addEventListener("blur", resetCtrlTap);
   void useRuntimeExtensions().rescan();
   unlistenRequest = await listen<WidgetWindowRequest>("widget-window:request", ({ payload }) =>
     onRequest(payload),
@@ -125,6 +148,9 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   window.removeEventListener("kavibay:run-runtime-widget", onRunRuntimeWidget);
+  window.removeEventListener("keydown", onCtrlTapKey, true);
+  window.removeEventListener("keyup", onCtrlTapKey, true);
+  window.removeEventListener("blur", resetCtrlTap);
   unlistenRequest?.();
 });
 </script>

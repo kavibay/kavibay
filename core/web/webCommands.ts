@@ -146,6 +146,7 @@ export const NOT_ON_WEB = new Set<string>([
   "widget_window_open",
   "widget_window_run",
   "widget_window_show_settings",
+  "ctrl_double_tap_from_window",
   // The machine: clipboard history, screen, media session, system sensors.
   "clipboard_list",
   "clipboard_clear",

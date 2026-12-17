@@ -297,6 +297,16 @@ pub(crate) fn shortcut_log(line: String) {
     }
 }
 
+/// A widget window (the Wizard) saw the Ctrl double tap the hook cannot hear
+/// while a Kavibay window is focused. See `ctrl_double_tap::open_from_window`.
+#[tauri::command]
+fn ctrl_double_tap_from_window(app: tauri::AppHandle) {
+    #[cfg(any(windows, target_os = "macos"))]
+    ctrl_double_tap::open_from_window(&app);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = app;
+}
+
 /// The host's `palette:hotkey` listener is in place; replay a parked toggle.
 #[tauri::command]
 fn cockpit_host_ready(app: tauri::AppHandle) {
@@ -807,6 +817,7 @@ pub fn run() {
             updater::updater_install,
             cockpit_reveal_gesture,
             cockpit_host_ready,
+            ctrl_double_tap_from_window,
             appearance_prefs::onboarding_preferences_load,
             appearance_prefs::onboarding_preferences_save,
             autostart::autostart_supported,
