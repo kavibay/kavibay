@@ -37,6 +37,8 @@ const KNOWN_PERMISSIONS: &[&str] = &[
     "network.client",
     "network.declared",
     "background.pop",
+    "clipboard.write",
+    "open.external",
     "backend.sidecar",
 ];
 

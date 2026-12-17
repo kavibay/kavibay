@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Snippets</title>
+    <style>
+      html, body { margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: rgba(var(--fg-rgb, 232, 232, 234), 0.92); }
+      .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+      .row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 28px; column-gap: 6px; row-gap: 4px; align-items: center;
+        padding: 8px 8px 10px 6px; border-radius: 10px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.04);
+        border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.08); transition: border-color 0.12s ease, background 0.12s ease; }
+      .row.collapsed { padding-bottom: 8px; }
+      .row:focus-within { border-color: rgba(var(--fg-rgb, 232, 232, 234), 0.24); background: rgba(var(--fg-rgb, 232, 232, 234), 0.06); }
+      .icon { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+        color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); }
+      .icon:hover, .icon:focus-visible { color: rgba(var(--fg-rgb, 232, 232, 234), 0.9); background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); outline: none; }
+      .toggle svg { transition: transform 0.15s ease; }
+      .row.collapsed .toggle svg { transform: rotate(-90deg); }
+      .delete { justify-self: end; opacity: 0; transition: opacity 0.12s ease; }
+      .row:hover .delete, .row:focus-within .delete { opacity: 1; }
+      input, textarea { width: 100%; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; outline: none; }
+      .name { height: 24px; font-size: 13px; font-weight: 600; color: rgba(var(--fg-rgb, 232, 232, 234), 0.95); }
+      .template { grid-column: 2 / 5; font-size: 12px; line-height: 1.45; resize: vertical; min-height: calc(2 * 1.45em); color: rgba(var(--fg-rgb, 232, 232, 234), 0.75); }
+      input::placeholder, textarea::placeholder { color: rgba(var(--fg-rgb, 232, 232, 234), 0.35); }
+      .preview { grid-column: 2 / 5; padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden;
+        text-overflow: ellipsis; cursor: pointer; color: rgba(var(--fg-rgb, 232, 232, 234), 0.45); }
+      .fills { grid-column: 2 / 5; display: flex; flex-wrap: wrap; gap: 4px; }
+      .fill { flex: 1 1 80px; min-width: 0; padding: 4px 8px; border-radius: 999px; font-size: 12px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.06);
+        border: 1px solid rgba(var(--fg-rgb, 232, 232, 234), 0.1); }
+      .copy { padding: 3px 10px; border: 0; border-radius: 999px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); color: rgba(var(--fg-rgb, 232, 232, 234), 0.75);
+        font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+      .copy:hover { background: rgba(var(--fg-rgb, 232, 232, 234), 0.14); color: rgba(var(--fg-rgb, 232, 232, 234), 0.95); }
+      .copy.done { background: rgba(110, 200, 140, 0.25); color: #fff; }
+      .add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; border: 0; border-radius: 10px;
+        background: rgba(var(--fg-rgb, 232, 232, 234), 0.04); color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+      .add:hover { color: rgba(var(--fg-rgb, 232, 232, 234), 0.92); background: rgba(var(--fg-rgb, 232, 232, 234), 0.09); }
+      .hint { margin: 10px 0 0; padding: 0 6px; font-size: 11px; line-height: 1.4; color: rgba(var(--fg-rgb, 232, 232, 234), 0.4); }
+      .hint code { padding: 0 3px; border-radius: 4px; background: rgba(var(--fg-rgb, 232, 232, 234), 0.08); font-family: ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <ul class="list" id="list" aria-label="Snippets"></ul>
+    <script src="@kavibay/runtime.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -27,6 +27,8 @@ import {
   httpFailure,
   isExtToHost,
   NETWORK_DECLARED_PERM,
+  clipboardRefusal,
+  openOutcome,
   popOutcome,
   type HostToExt,
   type HttpCallResult,
@@ -71,6 +73,50 @@ function retryAccess() {
 
 /** When this frame last raised the window; see `POP_COOLDOWN_MS`. */
 let lastPopAt: number | null = null;
+/** When this frame last opened a link; see `OPEN_COOLDOWN_MS`. */
+let lastOpenAt: number | null = null;
+
+/** Write the clipboard for the frame, which cannot reach it itself. */
+async function runClipboardWrite(requestId: string, text: string) {
+  const refusal = clipboardRefusal(props.grantedPermissions, text);
+  if (refusal) {
+    postToExt({ type: "kavibay.ext.clipboard.result", requestId, ok: false, error: refusal });
+    return;
+  }
+  try {
+    await tauriWidgetCapabilityTransport.clipboardWriteText(text);
+    postToExt({ type: "kavibay.ext.clipboard.result", requestId, ok: true });
+  } catch (error) {
+    postToExt({
+      type: "kavibay.ext.clipboard.result",
+      requestId,
+      ok: false,
+      error: error instanceof Error ? error.message : "clipboard is unavailable",
+    });
+  }
+}
+
+/** Open an https link in the browser, the same path as the built-ins' `openExternal`. */
+async function runOpenExternal(requestId: string, url: string) {
+  const now = Date.now();
+  const outcome = openOutcome(props.grantedPermissions, url, lastOpenAt, now);
+  if ("error" in outcome) {
+    postToExt({ type: "kavibay.ext.open.result", requestId, ok: false, error: outcome.error });
+    return;
+  }
+  lastOpenAt = now;
+  try {
+    await tauriWidgetCapabilityTransport.openExternal(outcome.url);
+    postToExt({ type: "kavibay.ext.open.result", requestId, ok: true });
+  } catch (error) {
+    postToExt({
+      type: "kavibay.ext.open.result",
+      requestId,
+      ok: false,
+      error: error instanceof Error ? error.message : "could not open the link",
+    });
+  }
+}
 
 /** Post a host→ext reply into the iframe (only if still mounted). */
 function postToExt(msg: HostToExt) {
@@ -124,6 +170,14 @@ function onMessage(event: MessageEvent) {
   const message = event.data;
   if (message.type === "kavibay.ext.http.call") {
     void runHttpCall(message.requestId, message.endpointId, message.args);
+    return;
+  }
+  if (message.type === "kavibay.ext.clipboard.write") {
+    void runClipboardWrite(message.requestId, message.text);
+    return;
+  }
+  if (message.type === "kavibay.ext.open") {
+    void runOpenExternal(message.requestId, message.url);
     return;
   }
 

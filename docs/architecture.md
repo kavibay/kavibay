@@ -437,9 +437,17 @@ Gallery, Widget Wizard and Calculator cannot be replaced
   copy is written as a draft and opens at once; only changes use the model,
   with the short rules from `composeCopyRules`. An existing copy is opened,
   never overwritten. `builtinVersions.assert.mjs` fails when a copy's
-  `basedOn.version` falls behind its built-in. So far: `alarm`, `clock`, `pomodoro`, `redacted`, `stocks`, `stopwatch`, `time-tracker`, `timer`, `todo`; `emoji-picker` and `moodist` are not customizable (clipboard, bundled sounds), and `weather`/`tado` still get an AI-made copy. Offered only where the copy's format has an
-  equivalent for every capability (`alarm` → `background.pop` in runtime
-  copies only, `http` → `api.json`).
+  `basedOn.version` falls behind its built-in. Runtime copies: `alarm`, `clock`, `emoji-picker`, `notes`, `pomodoro`,
+  `redacted`, `snake`, `snippets`, `stocks`, `stopwatch`, `time-tracker`,
+  `timer`, `todo`; contract copies: `calendar`, `github-actions`, `tado`,
+  `weather`. `moodist` is not customizable (bundled sounds, plays hidden);
+  Spotify's playlists widget is dev-only and has no catalog id to copy.
+  Offered only where the copy's format has an equivalent for every capability
+  (`alarm` → `background.pop` in runtime copies only, `http` → `api.json`,
+  `clipboard` → `clipboard.write`, `openExternal` → `open.external` in runtime
+  copies and the providers' link hosts in contract copies). A built-in's
+  `ctx.sharedData` (Snippets' library, Snake's high score, Emoji's recents)
+  rides along per card as `fromBuiltin.shared`.
 - **"Original updated."** A stand-in whose `basedOn.version` differs from the
   shipping built-in shows a bar: Update in Wizard (opens the copy with the new
   source), Keep mine (quiet until the next version), Reset.

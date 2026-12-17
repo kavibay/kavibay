@@ -185,6 +185,23 @@ assert(
   );
 }
 
+{
+  // Shared cells (Snippets' library) ride along, per card, even with no card data.
+  const storage = new MemoryStorage();
+  storage.setItem("kavibay:extension-data:kavibay.snippets\0snippets", JSON.stringify({ snippets: [{ id: "s1" }] }));
+  storage.setItem("kavibay:extension-data:kavibay.other\0snippets", JSON.stringify("not ours"));
+  assert(
+    seedCopyFromBuiltin("snippets-custom", { id: "snippets", version: "1.0.0", sharedScope: "kavibay.snippets" }, "i1", storage),
+    "shared-only built-in seeded",
+  );
+  const saved = loadRuntimeInstanceJson("snippets-custom", "i1", storage) as { fromBuiltin: { shared?: Record<string, unknown> } };
+  assert(JSON.stringify(saved.fromBuiltin.shared) === JSON.stringify({ snippets: { snippets: [{ id: "s1" }] } }), "only its own scope");
+  assert(
+    !seedCopyFromBuiltin("clock-custom", { id: "clock", version: "1.0.0", sharedScope: "kavibay.clock" }, "i2", storage),
+    "nothing anywhere → no seed",
+  );
+}
+
 // --- "Original updated" ---
 assert(!originalUpdated("1.0.0", "1.0.0", null), "same version → quiet");
 assert(originalUpdated("1.0.0", "1.1.0", null), "newer original → tell");

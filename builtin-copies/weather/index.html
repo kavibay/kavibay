@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { height: 100%; margin: 0; background: transparent; color-scheme: var(--native-color-scheme, dark);
+        font-family: var(--font-family, system-ui, sans-serif); color: rgba(var(--fg-rgb, 232, 232, 234), 0.92); }
+      #kavibay-widget { height: 100%; }
+      .weather { display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; min-height: 0; padding: 2px 0 0; overflow: hidden;
+        box-sizing: border-box; container-type: inline-size; }
+      .status { margin: 0; font-size: 13px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.6); }
+      .error { color: #ff8080; margin-top: 6px; }
+      .carousel { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; min-height: 0; outline: none; }
+      .title { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--fg-rgb, 232, 232, 234), 0.45); }
+      .empty { margin: 0; font-size: 12px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); }
+      .now { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+      .now > * { flex-shrink: 0; }
+      .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+      .temp { margin: 0; font-size: clamp(40px, 30cqw, 84px); font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+      .big-icon { width: clamp(48px, 30cqw, 84px); height: clamp(48px, 30cqw, 84px); filter: drop-shadow(0 0 7px rgba(255, 184, 40, 0.5)); }
+      .place { margin: 6px 0 0; overflow: hidden; font-size: clamp(13px, 5.6cqw, 18px); line-height: 1.25; text-overflow: ellipsis; white-space: nowrap;
+        color: rgba(var(--fg-rgb, 232, 232, 234), 0.55); }
+      .city { font-weight: 700; color: rgba(var(--fg-rgb, 232, 232, 234), 0.95); }
+      .days { display: flex; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 10px; }
+      .day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+      .day-name { font-size: clamp(11px, 4.6cqw, 15px); color: rgba(var(--fg-rgb, 232, 232, 234), 0.55); }
+      .day-temp { font-size: clamp(13px, 5.6cqw, 18px); font-weight: 700; font-variant-numeric: tabular-nums; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 13px; }
+      .label { margin-bottom: 2px; font-size: 11px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); }
+      .hours { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+      .hour { flex: 0 0 auto; min-width: 40px; text-align: center; font-size: 12px; }
+      .hour-time { margin-bottom: 4px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.5); }
+      .hour svg { width: 28px; height: 28px; }
+      .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+      .row-name { width: 36px; color: rgba(var(--fg-rgb, 232, 232, 234), 0.7); }
+      .row-temps { margin-left: auto; }
+      .row svg { width: 22px; height: 22px; }
+      @container (min-width: 500px) {
+        .daily { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 16px; }
+        .daily .title, .daily .empty { grid-column: 1 / -1; }
+        .daily .row { min-width: 0; margin: 0; }
+      }
+      .controls { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; height: 16px; margin-top: 2px; opacity: 0; transition: opacity 0.12s ease; }
+      .weather:hover .controls, .controls:focus-within { opacity: 1; }
+      .dot { width: 6px; height: 6px; padding: 0; border: none; border-radius: 50%; background: rgba(var(--fg-rgb, 232, 232, 234), 0.28); cursor: pointer; }
+      .dot.active { background: rgba(var(--fg-rgb, 232, 232, 234), 0.9); }
+    </style>
+  </head>
+  <body>
+    <div id="kavibay-widget"></div>
+    <script src="@kavibay/contract.js"></script>
+    <script src="widget.js"></script>
+  </body>
+</html>

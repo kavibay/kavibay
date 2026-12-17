@@ -192,7 +192,11 @@ definition; other locales overlay them with host keys (`widgets.<w>.…`). Guard
    public APIs.
 7. Powerful commands (`launch_path`, `send_virtual_key`, clipboard) are acceptable
    only because the main webview runs first-party code exclusively. Never expose
-   them to runtime packages.
+   them to runtime packages. Two narrow exceptions, each behind its own declared
+   permission and carried out by the host (`RuntimeExtensionFrame.vue`), so the
+   frame never reaches the command itself: `clipboard.write` puts text on the
+   clipboard (write only, never read), and `open.external` opens an `https` link
+   in the browser (rate-limited per frame). Nothing else of the above.
 
 ## Extension SDK invariants
 

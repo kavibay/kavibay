@@ -1,0 +1,27 @@
+{
+  "name": "tado-custom",
+  "version": "1.0.0",
+  "displayName": "Tado (customized)",
+  "description": "Your own copy of the built-in tado° tile. Change it in the Wizard.",
+  "engines": { "kavibay": "^0.1" },
+  "basedOn": { "builtin": "tado", "version": "1.0.0" },
+  "widget": {
+    "name": "tile",
+    "displayName": "Tado (customized)",
+    "description": "Temperature and humidity for one heating zone, with its target temperature.",
+    "defaultSize": { "w": 1, "h": 1 },
+    "requires": {
+      "providers": [
+        { "id": "kavibay.tado/tado", "queries": ["zones", "zoneStates"], "actions": ["setTemperature"] }
+      ]
+    },
+    "configuration": {
+      "zone": {
+        "type": "select",
+        "label": "Room",
+        "required": true,
+        "source": { "provider": "kavibay.tado/tado", "query": "zones" }
+      }
+    }
+  }
+}

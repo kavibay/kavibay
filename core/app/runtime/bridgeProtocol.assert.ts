@@ -7,6 +7,10 @@ import {
   isExtToHost,
   popOutcome,
   POP_COOLDOWN_MS,
+  clipboardRefusal,
+  CLIPBOARD_MAX_CHARS,
+  openOutcome,
+  OPEN_COOLDOWN_MS,
   type BridgeFrameIdentity,
   type ExtToHost,
   type HostToExt,
@@ -209,5 +213,26 @@ assert(
   popOutcome(["background.pop"], 1_000, 1_000 + POP_COOLDOWN_MS) === "raise",
   "pop after the cooldown raises again",
 );
+
+// --- clipboard.write / open.external: recognized, answered by the frame, gated ---
+assert(isExtToHost({ type: "kavibay.ext.clipboard.write", requestId: "r1", text: "x" }) === true, "clipboard shape");
+assert(isExtToHost({ type: "kavibay.ext.clipboard.write", requestId: "r1" }) === false, "clipboard needs text");
+assert(isExtToHost({ type: "kavibay.ext.open", requestId: "r1", url: "https://a.b" }) === true, "open shape");
+assert(isExtToHost({ type: "kavibay.ext.open", requestId: "r1" }) === false, "open needs a url");
+assert(
+  handleBridgeMessage({ type: "kavibay.ext.open", requestId: "r1", url: "https://a.b" }, frame, createMockStorage()) === null,
+  "open is answered by the frame",
+);
+assert(clipboardRefusal(["storage.instance"], "x") === "permission denied: clipboard.write", "clipboard needs the grant");
+assert(clipboardRefusal(["clipboard.write"], "x") === null, "granted clipboard write passes");
+assert(clipboardRefusal(["clipboard.write"], "x".repeat(CLIPBOARD_MAX_CHARS + 1)) === "too large", "huge text refused");
+const opened = (url: string, last: number | null = null, now = 0) => openOutcome(["open.external"], url, last, now);
+assert("error" in openOutcome([], "https://a.b", null, 0), "open needs the grant");
+assert(JSON.stringify(opened("https://github.com/x")) === JSON.stringify({ url: "https://github.com/x" }), "https opens");
+for (const bad of ["http://a.b", "file:///C:/x", "javascript:alert(1)", "spotify:track:1", "ms-settings:", "/relative"]) {
+  assert("error" in opened(bad), `refused: ${bad}`);
+}
+assert("error" in opened("https://a.b", 1_000, 1_000 + OPEN_COOLDOWN_MS - 1), "second link inside the cooldown");
+assert(!("error" in opened("https://a.b", 1_000, 1_000 + OPEN_COOLDOWN_MS)), "link after the cooldown");
 
 console.log("bridgeProtocol.assert.ts: ok");
