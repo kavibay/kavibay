@@ -22,7 +22,7 @@ tauri-build = { version = "2", features = [] }
 # `macos-private-api` is required by `macOSPrivateApi` in tauri.conf.json — without
 # it a transparent window is simply opaque on macOS, and the whole overlay look is
 # gone. The trade is deliberate: it rules out App Store distribution.
-tauri = { version = "2", features = ["protocol-asset", "tray-icon", "macos-private-api"] }
+tauri = { version = "2.13", features = ["protocol-asset", "tray-icon", "macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-global-shortcut = "2.3.2"
@@ -33,7 +33,7 @@ sysinfo = "0.39.6"
 starship-battery = "0.12"
 base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "ico", "gif"] }
-tauri-plugin-dialog = "2"
+tauri-plugin-dialog = "2.9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "json", "stream"] }
 futures-util = "0.3"
 regex = "1"
@@ -98,8 +98,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # the tree via arboard/global-hotkey, so this pins no new version — and its own
 # connection keeps the read off GDK, which is not safe from the watcher thread.
 x11rb = "0.14"
-webkit2gtk = "2.0"
-cairo-rs = { version = "0.18", features = ["png"] }
+webkit2gtk = "3"
+cairo-rs = { version = "0.22", features = ["png"] }
 
 [target.'cfg(windows)'.dependencies]
 # Image copies open the clipboard with an owner window, which arboard cannot
