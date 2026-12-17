@@ -571,13 +571,6 @@ function onCustomize() {
   emit("customize");
 }
 
-/** Open the card's own change field; close the menu first. */
-function onQuickEdit() {
-  menuOpen.value = false;
-  removeChoiceOpen.value = false;
-  emit("quick-edit");
-}
-
 /** Go back to the built-in this card's copy stands in for; close the menu first. */
 function onResetToOriginal() {
   menuOpen.value = false;
@@ -1018,14 +1011,18 @@ watch(
               <span>{{ shortcutModifier }}+P</span>
             </span>
           </button>
+          <!--
+            One door for talking to a widget: the side panel, where you ask
+            about its data or change the widget (tabs, when it can do both).
+          -->
           <button
-            v-if="canChat && !chromeCompact"
+            v-if="(canChat || canQuickEdit) && !chromeCompact"
             type="button"
             class="widget-card-chrome-btn"
             :class="{ 'widget-card-chrome-btn--pin-on': chatOpen }"
-            v-tip="'Ask about this data'"
-            aria-label="Chat about this widget's data"
-            :aria-pressed="chatOpen"
+            v-tip="canQuickEdit && canChat ? 'Ask or change' : canQuickEdit ? 'Change this widget' : 'Ask about this data'"
+            :aria-label="canQuickEdit && canChat ? 'Ask about this widget or change it' : canQuickEdit ? 'Change this widget' : 'Chat about this widget\'s data'"
+            :aria-pressed="Boolean(chatOpen)"
             @pointerdown.stop
             @click.stop="emit('toggle-chat')"
           >
@@ -1198,26 +1195,6 @@ watch(
           Show title
         </button>
         <button
-          v-if="!removeChoiceOpen"
-          type="button"
-          role="menuitem"
-          class="widget-menu-tool widget-menu-tool--labeled widget-menu-tool--danger"
-          aria-label="Delete widget"
-          @click="onRemove"
-        >
-          <svg class="widget-menu-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          Delete widget
-        </button>
-        <button
           v-if="chromeCompact"
           type="button"
           role="menuitem"
@@ -1241,14 +1218,19 @@ watch(
           Hide widget
         </button>
       </div>
-      <!-- Settings on its own row when the widget has a settings panel. -->
+      <!--
+        One list, one line per thing: what the card does (settings, sharing,
+        editing its code) and what it is. "Change…" lives on the card's chat
+        button, so it is not repeated here.
+      -->
       <div
-        v-if="hasSettings && slots.settings"
-        class="widget-menu-toolbar widget-menu-toolbar--settings"
+        v-if="(hasSettings && slots.settings) || canShare || canEditInWizard || canCustomize || canResetToOriginal || hasAbout"
+        class="widget-menu-toolbar widget-menu-toolbar--settings widget-menu-toolbar--stack"
         role="group"
-        aria-label="Widget settings"
+        aria-label="Widget"
       >
         <button
+          v-if="hasSettings && slots.settings"
           type="button"
           role="menuitem"
           class="widget-menu-tool widget-menu-tool--labeled"
@@ -1268,14 +1250,8 @@ watch(
           </svg>
           Settings
         </button>
-      </div>
-      <div
-        v-if="canShare"
-        class="widget-menu-toolbar widget-menu-toolbar--settings"
-        role="group"
-        aria-label="Widget sharing"
-      >
         <button
+          v-if="canShare"
           type="button"
           role="menuitem"
           class="widget-menu-tool widget-menu-tool--labeled"
@@ -1285,24 +1261,6 @@ watch(
             <path d="M12 16V3m-4 4 4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
           </IconBase>
           Share
-        </button>
-      </div>
-      <div
-        v-if="canQuickEdit || canEditInWizard || canResetToOriginal || canCustomize"
-        class="widget-menu-toolbar widget-menu-toolbar--settings"
-        role="group"
-        aria-label="Widget authoring"
-      >
-        <button
-          v-if="canQuickEdit"
-          type="button"
-          role="menuitem"
-          class="widget-menu-tool widget-menu-tool--labeled"
-          aria-label="Change"
-          @click="onQuickEdit"
-        >
-          <SparklesIcon class="widget-menu-tool-icon" :size="16" />
-          Change…
         </button>
         <button
           v-if="canEditInWizard"
@@ -1339,14 +1297,8 @@ watch(
           </IconBase>
           Reset to original
         </button>
-      </div>
-      <div
-        v-if="hasAbout"
-        class="widget-menu-toolbar widget-menu-toolbar--settings"
-        role="group"
-        aria-label="Widget information"
-      >
         <button
+          v-if="hasAbout"
           type="button"
           role="menuitem"
           class="widget-menu-tool widget-menu-tool--labeled"
@@ -1358,6 +1310,28 @@ watch(
             <path d="M12 11v6M12 7h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
           About
+        </button>
+      </div>
+      <!-- Last and apart, so it is never hit on the way to something else. -->
+      <div v-if="!removeChoiceOpen" class="widget-menu-toolbar widget-menu-toolbar--settings widget-menu-toolbar--stack" role="group" aria-label="Delete">
+        <button
+          type="button"
+          role="menuitem"
+          class="widget-menu-tool widget-menu-tool--labeled widget-menu-tool--danger"
+          aria-label="Delete widget"
+          @click="onRemove"
+        >
+          <svg class="widget-menu-tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Delete widget
         </button>
       </div>
       <!-- Placed on several desks: take it off this one vs delete it for good. -->
@@ -2010,6 +1984,11 @@ watch(
   margin-top: 2px;
   padding-top: 4px;
   border-top: 1px solid rgba(var(--fg-rgb), 0.1);
+}
+
+.widget-menu-toolbar--stack {
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .widget-menu-toolbar--settings .widget-menu-tool--labeled {
