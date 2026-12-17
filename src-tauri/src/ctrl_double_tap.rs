@@ -197,6 +197,53 @@ thread_local! {
         std::cell::RefCell::new(CtrlTapDetector::default());
 }
 
+/// When the hook last toggled, so a window's report of the same tap is dropped.
+static LAST_HOOK_TOGGLE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+/// How close a window's report may follow the hook's own toggle and still be
+/// the same tap. Both fire on the same press, so a double count lands within
+/// milliseconds; a real second double tap cannot come this fast.
+const SAME_TAP: Duration = Duration::from_millis(250);
+
+#[cfg(any(windows, target_os = "macos"))]
+fn note_hook_toggle() {
+    *LAST_HOOK_TOGGLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+}
+
+fn hook_toggled_within(window: Duration) -> bool {
+    LAST_HOOK_TOGGLE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|at| at.elapsed() < window)
+}
+
+/// A Kavibay window other than the cockpit saw the Ctrl double tap.
+///
+/// The hook is blind while any Kavibay window holds the keyboard focus, not
+/// only the cockpit (see the module docs). A widget window such as the Wizard
+/// is an ordinary window people work in, often on a second monitor, and while
+/// it is focused the keys go to its webview and the hook hears nothing. So the
+/// window runs the same rule (`core/app/host/ctrlDoubleTap.ts`) and reports
+/// the tap here, and it opens the cockpit exactly as the hook would have.
+#[tauri::command]
+pub fn ctrl_double_tap_from_window(app: tauri::AppHandle) {
+    // Insurance, as in the cockpit's half: should the hook ever hear the same
+    // keys, the tap would toggle twice and the cockpit would close again.
+    if hook_toggled_within(SAME_TAP) {
+        return;
+    }
+    // A dev build running beside this one hears these keys through its own
+    // hook, because the focus is in another process. See `dev_presence`.
+    if crate::dev_presence::yields_to_dev_build() {
+        return;
+    }
+    crate::open_timing::mark_trigger();
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        crate::toggle_cockpit(&handle, false, crate::CockpitTrigger::CtrlDoubleTap)
+    });
+}
+
 /// Run one classified event through the rule, and toggle on a double tap.
 #[cfg(any(windows, target_os = "macos"))]
 fn feed(event: KeyEvent) {
@@ -207,6 +254,7 @@ fn feed(event: KeyEvent) {
         if crate::dev_presence::yields_to_dev_build() {
             return;
         }
+        note_hook_toggle();
         crate::open_timing::mark_trigger();
         toggle_cockpit_soon();
     }

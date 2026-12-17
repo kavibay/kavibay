@@ -807,6 +807,7 @@ pub fn run() {
             updater::updater_install,
             cockpit_reveal_gesture,
             cockpit_host_ready,
+            ctrl_double_tap::ctrl_double_tap_from_window,
             appearance_prefs::onboarding_preferences_load,
             appearance_prefs::onboarding_preferences_save,
             autostart::autostart_supported,
