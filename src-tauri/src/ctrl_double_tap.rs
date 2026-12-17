@@ -198,11 +198,13 @@ thread_local! {
 }
 
 /// When the hook last toggled, so a window's report of the same tap is dropped.
+#[cfg(any(windows, target_os = "macos"))]
 static LAST_HOOK_TOGGLE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
 
 /// How close a window's report may follow the hook's own toggle and still be
 /// the same tap. Both fire on the same press, so a double count lands within
 /// milliseconds; a real second double tap cannot come this fast.
+#[cfg(any(windows, target_os = "macos"))]
 const SAME_TAP: Duration = Duration::from_millis(250);
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -210,6 +212,7 @@ fn note_hook_toggle() {
     *LAST_HOOK_TOGGLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
 }
 
+#[cfg(any(windows, target_os = "macos"))]
 fn hook_toggled_within(window: Duration) -> bool {
     LAST_HOOK_TOGGLE
         .lock()
@@ -225,8 +228,8 @@ fn hook_toggled_within(window: Duration) -> bool {
 /// it is focused the keys go to its webview and the hook hears nothing. So the
 /// window runs the same rule (`core/app/host/ctrlDoubleTap.ts`) and reports
 /// the tap here, and it opens the cockpit exactly as the hook would have.
-#[tauri::command]
-pub fn ctrl_double_tap_from_window(app: tauri::AppHandle) {
+#[cfg(any(windows, target_os = "macos"))]
+pub fn open_from_window(app: &tauri::AppHandle) {
     // Insurance, as in the cockpit's half: should the hook ever hear the same
     // keys, the tap would toggle twice and the cockpit would close again.
     if hook_toggled_within(SAME_TAP) {
