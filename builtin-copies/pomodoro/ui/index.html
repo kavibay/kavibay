@@ -39,18 +39,6 @@
         .dots { justify-content: flex-start; }
         .actions { margin-top: auto; }
       }
-      /* Settings behind the gear (the built-in had them in the card menu). */
-      .gear { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
-        background: transparent; color: var(--text-faint, rgba(255, 255, 255, 0.4)); font-size: 14px; line-height: 22px; cursor: pointer; opacity: 0; transition: opacity 120ms; }
-      .pomodoro:hover .gear, .gear:focus-visible { opacity: 1; }
-      .settings { position: absolute; inset: 0; display: none; overflow: auto; box-sizing: border-box; padding: 12px 14px;
-        background: var(--inset-bg, rgba(0, 0, 0, 0.6)); backdrop-filter: blur(8px); font-size: 13px; }
-      .settings.open { display: block; }
-      .settings label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
-      .settings input { width: 64px; font: inherit; color: inherit; background: var(--fill, rgba(255, 255, 255, 0.08));
-        border: 1px solid var(--border, rgba(255, 255, 255, 0.18)); border-radius: 6px; padding: 2px 6px; }
-      .settings .done { font: inherit; color: inherit; padding: 3px 12px; cursor: pointer; background: var(--fill, rgba(255, 255, 255, 0.08));
-        border: 1px solid var(--border, rgba(255, 255, 255, 0.18)); border-radius: 6px; }
     </style>
   </head>
   <body>
@@ -79,13 +67,6 @@
             <button type="button" class="btn btn-ghost" id="reset">Reset</button>
           </div>
         </aside>
-      </div>
-      <button type="button" class="gear" id="gear" aria-label="Settings" title="Settings">⚙</button>
-      <div class="settings" id="settings" role="dialog" aria-label="Pomodoro settings">
-        <label>Focus minutes <input type="number" min="1" id="focusMinutes" /></label>
-        <label>Short break minutes <input type="number" min="1" id="shortBreakMinutes" /></label>
-        <label>Long break minutes <input type="number" min="1" id="longBreakMinutes" /></label>
-        <button type="button" class="done" id="done">Done</button>
       </div>
     </div>
     <script src="@kavibay/runtime.js"></script>

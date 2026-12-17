@@ -15,7 +15,6 @@
       .icon-btn:disabled { cursor: default; opacity: 0.7; }
       .spin svg { animation: spin 0.8s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
-      .spacer { flex: 1; }
       .status { margin: 0; font-size: 13px; color: var(--text-muted, rgba(255, 255, 255, 0.6)); }
       .error { color: #ff8080; }
       .inline { margin-top: 6px; }
@@ -46,15 +45,6 @@
         .detail { display: flex; flex-direction: column; height: 100%; padding: 12px 14px; box-sizing: border-box; }
         .spark { height: 72px; margin-top: auto; }
       }
-      .settings { position: absolute; inset: 0; display: none; box-sizing: border-box; padding: 12px 14px; font-size: 13px;
-        background: var(--inset-bg, rgba(0, 0, 0, 0.6)); backdrop-filter: blur(8px); border-radius: 12px; }
-      .settings.open { display: block; }
-      .settings label { display: block; margin-bottom: 6px; }
-      .settings input { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--fill, rgba(255, 255, 255, 0.08));
-        border: 1px solid var(--border, rgba(255, 255, 255, 0.18)); border-radius: 6px; padding: 4px 8px; }
-      .settings .hint { margin: 6px 0 10px; font-size: 11px; color: var(--text-faint, rgba(255, 255, 255, 0.45)); }
-      .settings button { font: inherit; color: inherit; padding: 3px 12px; cursor: pointer; background: var(--fill, rgba(255, 255, 255, 0.08));
-        border: 1px solid var(--border, rgba(255, 255, 255, 0.18)); border-radius: 6px; }
     </style>
   </head>
   <body>
@@ -66,19 +56,11 @@
             <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
           </svg>
         </button>
-        <span class="spacer"></span>
-        <button type="button" class="icon-btn" id="gear" aria-label="Watchlist" title="Watchlist">⚙</button>
       </div>
       <p class="status error" id="listError" hidden></p>
       <div class="layout" id="layout">
         <ul class="list" id="list"></ul>
         <section class="detail" id="detail"></section>
-      </div>
-      <div class="settings" id="settings" role="dialog" aria-label="Watchlist">
-        <label for="symbols">Watchlist symbols</label>
-        <input type="text" id="symbols" />
-        <p class="hint">Comma-separated Yahoo symbols, up to 8 (e.g. AAPL, BTC-USD).</p>
-        <button type="button" id="done">Done</button>
       </div>
     </div>
     <script src="@kavibay/runtime.js"></script>

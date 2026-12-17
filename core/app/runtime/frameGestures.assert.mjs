@@ -31,6 +31,15 @@ dispatch(guest, "wheel", { metaKey: true, deltaY: 10, deltaMode: 1 });
 assert.equal(sent.length, 3);
 
 sent.length = 0;
+assert.equal(dispatch(guest, "contextmenu", { clientX: 12, clientY: 34 }).defaultPrevented, true,
+  "the browser's own menu never shows on a widget");
+assert.equal(JSON.stringify(sent.pop()), JSON.stringify({ type: "kavibay.ext.contextmenu", x: 12, y: 34 }),
+  "a right-click asks the host for the card menu");
+const own = new Event("contextmenu", { cancelable: true });
+own.preventDefault();
+guest.dispatchEvent(own);
+assert.equal(sent.length, 0, "a widget with its own right-click menu keeps it");
+
 guest.addEventListener("pointerdown", (event) => event.stopImmediatePropagation());
 for (const button of [0, 1, 2]) {
   assert.equal(dispatch(guest, "pointerdown", { button }).defaultPrevented, false,

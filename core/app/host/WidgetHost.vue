@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FRAME_POINTERDOWN_EVENT } from "./contentZoom";
 import {
   computed,
   nextTick,
@@ -1399,6 +1400,8 @@ function onFramePointerDown(event: MessageEvent) {
   if (event.data?.type !== "kavibay.ext.pointerdown" || !event.source) return;
   for (const frame of document.querySelectorAll<HTMLIFrameElement>(".widget-anchor iframe")) {
     if (frame.contentWindow !== event.source) continue;
+    // Open card menus close on a click anywhere, the frame's content included.
+    frame.dispatchEvent(new CustomEvent(FRAME_POINTERDOWN_EVENT, { bubbles: true }));
     // The containing card supplies identity; a package cannot name another widget.
     const instanceId = frame.closest<HTMLElement>("[data-widget-instance]")?.dataset.widgetInstance;
     if (instanceId) raiseWidget(instanceId);

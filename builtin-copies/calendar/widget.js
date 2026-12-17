@@ -1,6 +1,7 @@
 // Copy of the built-in Google Calendar (extensions/calendar): month grid with
 // a dot per calendar, the selected day's events, a join button for meetings,
-// and a quick-add row. Same settings (which calendars), same queries.
+// and a quick-add row. Same settings (which calendars), same queries. The
+// widget menu's "Refresh" is the ↻ button in the header.
 
 const PROVIDER = "kavibay.calendar/calendar";
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
@@ -162,6 +163,7 @@ kavibayWidget.define({
         view.selected = dateKey(next);
         load().catch(() => {});
       },
+      refresh: () => load().catch(() => {}),
       select(key) {
         view.selected = key;
         changed();
@@ -192,7 +194,14 @@ kavibayWidget.define({
       legend.append(chip);
     }
     const loading = el("span", "loading", "…");
-    header.append(legend, loading);
+    const refresh = el("button", "nav-btn refresh", "↻");
+    refresh.type = "button";
+    refresh.title = "Refresh";
+    refresh.setAttribute("aria-label", "Refresh");
+    refresh.addEventListener("click", () => model.refresh());
+    const tools = el("div", "tools");
+    tools.append(loading, refresh);
+    header.append(legend, tools);
 
     const nav = el("div", "nav");
     const prev = el("button", "nav-btn", "‹");

@@ -370,9 +370,22 @@
     });
   }
 
+  var settingsListeners = [];
+
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.type === "kavibay.ext.settings.values" && event.source === parent) {
+      var values = data.values && typeof data.values === "object" ? data.values : {};
+      settingsListeners.slice().forEach(function (listener) {
+        try {
+          listener(values);
+        } catch (error) {
+          console.error(error);
+        }
+      });
+      return;
+    }
     if (typeof data.requestId !== "string") return;
 
     var resolver = pending[data.requestId];
@@ -445,6 +458,35 @@
             if (reply.ok === false) throw new Error(reply.error);
           },
         );
+      },
+    },
+
+    settings: {
+      /**
+       * Declares this widget's settings. The card menu's "Settings" then shows
+       * them in the same popover built-in widgets use; the widget draws no
+       * settings view or gear of its own. `fields` maps a key to
+       * `{ type: "string" | "number" | "boolean" | "select", label, default,
+       * options: [{ value, label }] }`; `values` are the current ones. Call it
+       * again whenever the values change (after loading them, for example).
+       */
+      define: function (fields, values) {
+        parent.postMessage(
+          { type: "kavibay.ext.settings.define", fields: fields || {}, values: values || {} },
+          "*",
+        );
+      },
+      /**
+       * Calls `listener(values)` when the person saves the Settings popover.
+       * Store them (kavibay.storage) and redraw. Returns an unsubscribe function.
+       */
+      onChange: function (listener) {
+        if (typeof listener !== "function") throw new Error("kavibay.settings.onChange needs a function");
+        settingsListeners.push(listener);
+        return function () {
+          var index = settingsListeners.indexOf(listener);
+          if (index >= 0) settingsListeners.splice(index, 1);
+        };
       },
     },
 

@@ -5,6 +5,15 @@
     parent.postMessage({ type: "kavibay.ext.pointerdown" }, "*");
   }, { capture: true });
 
+  // A right-click opens the card menu, as it does on a built-in card, instead of
+  // the browser's own menu. Bubble phase on window, so a widget with its own
+  // right-click menu (one that calls preventDefault) keeps it.
+  window.addEventListener("contextmenu", function (event) {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    parent.postMessage({ type: "kavibay.ext.contextmenu", x: event.clientX, y: event.clientY }, "*");
+  });
+
   var gestureScale = null;
   function send(change) {
     parent.postMessage(Object.assign({ type: "kavibay.ext.zoom" }, change), "*");

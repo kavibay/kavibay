@@ -1,8 +1,10 @@
 // Copy of the built-in Notes (extensions/notes): a rich-text note stored as
 // Markdown. The built-in uses the Tiptap editor; this copy edits the same
-// Markdown with a plain contenteditable (see markdown.js). The widget menu's
-// "Show formatting" and "Copy as Markdown" are the Aa / Copy buttons that
-// appear on hover. The palette action (New Note) is not part of the copy.
+// Markdown with a plain contenteditable (see markdown.js). Right-click on a
+// selection opens the same formatting menu as the built-in, with "Copy as
+// Markdown". Right-click without a selection opens the built-in's widget-menu
+// entries ("Show/Hide formatting", "Copy as Markdown"), since a package cannot
+// add to the card's own menu. The palette action (New Note) is not part of the copy.
 
 const DEBOUNCE_MS = 300;
 const $ = (id) => document.getElementById(id);
@@ -143,7 +145,6 @@ function linkAtCaret() {
 function renderToolbar() {
   const bar = $("toolbar");
   bar.hidden = !state.toolbarVisible;
-  $("toggleToolbar").title = state.toolbarVisible ? "Hide formatting" : "Show formatting";
   if (!state.toolbarVisible) return;
   bar.replaceChildren(
     ...FORMAT.map((f) => {
@@ -308,16 +309,75 @@ $("wrap").addEventListener("pointerdown", (event) => {
   }
 });
 
-// --- corner buttons -----------------------------------------------------------
+// --- right-click menu on a selection -------------------------------------------
 
-$("toggleToolbar").addEventListener("click", () => {
-  state.toolbarVisible = !state.toolbarVisible;
-  if (!state.toolbarVisible) closeLink();
-  renderToolbar();
-  persist();
-});
-$("copyMd").addEventListener("click", async () => {
-  const markdown = NotesMarkdown.toMarkdown(editor);
+const selMenu = $("selMenu");
+
+function selectionInEditor() {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  return editor.contains(range.commonAncestorContainer) ? range : null;
+}
+
+/** The selection as Markdown: plain text inside one block, Markdown across blocks. */
+function selectionMarkdown(range) {
+  let common = range.commonAncestorContainer;
+  if (common.nodeType !== 1) common = common.parentNode;
+  const block = common === editor ? null : common.closest && common.closest("p, div, h1, h2, li");
+  if (block && editor.contains(block) && !block.querySelector("li, p, h1, h2")) return range.toString();
+  const tmp = document.createElement("div");
+  const frag = range.cloneContents();
+  // Items without their list: wrap them again so they keep their markers.
+  if (common.tagName === "UL" || common.tagName === "OL") {
+    const list = common.cloneNode(false);
+    list.appendChild(frag);
+    tmp.appendChild(list);
+  } else {
+    tmp.appendChild(frag);
+  }
+  // A cloned checkbox loses its checked state; data-checked still has it.
+  for (const li of tmp.querySelectorAll("li[data-checked]")) {
+    const box = li.querySelector(":scope > input[type=checkbox]");
+    if (box) box.checked = li.dataset.checked === "true";
+  }
+  return NotesMarkdown.toMarkdown(tmp).trim();
+}
+
+function closeSelMenu() {
+  if (selMenu.hidden) return;
+  selMenu.hidden = true;
+  selMenu.replaceChildren();
+}
+
+function menuButton(label, cls, tip, active, run) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn";
+  b.title = tip;
+  b.innerHTML = `<span class="${cls || ""}">${label}</span>`;
+  try {
+    if (active && active()) b.classList.add("active");
+  } catch {
+    // queryCommandState can throw without a selection.
+  }
+  b.addEventListener("click", () => {
+    run();
+    closeSelMenu();
+  });
+  return b;
+}
+
+function placeSelMenu(x, y) {
+  selMenu.hidden = false;
+  // Keep it inside the frame: the card is the edge of what a package can draw on.
+  const w = selMenu.offsetWidth;
+  const h = selMenu.offsetHeight;
+  selMenu.style.left = `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`;
+  selMenu.style.top = `${Math.max(4, Math.min(y, innerHeight - h - 4))}px`;
+}
+
+async function copyMarkdown(markdown) {
   if (!markdown) return;
   try {
     await kavibay.clipboard.write(markdown);
@@ -325,7 +385,67 @@ $("copyMd").addEventListener("click", async () => {
   } catch {
     toast("Could not copy");
   }
+}
+
+function toggleToolbar() {
+  state.toolbarVisible = !state.toolbarVisible;
+  if (!state.toolbarVisible) closeLink();
+  renderToolbar();
+  persist();
+}
+
+/** No selection: the built-in's widget-menu entries. */
+function openNoteMenu(x, y) {
+  selMenu.classList.add("list");
+  selMenu.replaceChildren(
+    menuButton(state.toolbarVisible ? "Hide formatting" : "Show formatting", "", "", null, toggleToolbar),
+    menuButton("Copy as Markdown", "", "Copy the whole note as Markdown", null, () => copyMarkdown(NotesMarkdown.toMarkdown(editor))),
+  );
+  placeSelMenu(x, y);
+}
+
+function openSelMenu(x, y, range) {
+  const markdown = selectionMarkdown(range);
+  selMenu.classList.remove("list");
+  selMenu.replaceChildren(
+    ...FORMAT.map((f) =>
+      menuButton(f.label, f.cls, f.tip, f.active, () => {
+        editor.focus();
+        f.run();
+        afterEdit();
+      }),
+    ),
+    menuButton("Copy as Markdown", "", "Copy as Markdown", null, () => copyMarkdown(markdown)),
+  );
+  placeSelMenu(x, y);
+}
+
+$("root").addEventListener("contextmenu", (event) => {
+  if (event.target.closest && event.target.closest("input, .link-pop, #selMenu")) return;
+  event.preventDefault();
+  const range = selectionInEditor();
+  if (range) openSelMenu(event.clientX, event.clientY, range);
+  else openNoteMenu(event.clientX, event.clientY);
 });
+// mousedown.prevent keeps the editor's selection while a button is clicked.
+selMenu.addEventListener("mousedown", (e) => e.preventDefault());
+selMenu.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (!selMenu.contains(e.target)) closeSelMenu();
+  },
+  true,
+);
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Escape") closeSelMenu();
+  },
+  true,
+);
+window.addEventListener("blur", closeSelMenu);
+$("wrap").addEventListener("scroll", closeSelMenu);
 
 function load(next) {
   state = normalizeState(next);

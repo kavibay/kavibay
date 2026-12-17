@@ -287,7 +287,10 @@ Object.assign(context, {
 const frames = ["timer", "other"].map((id) => ({
   contentWindow: {},
   closest: () => ({ dataset: { widgetInstance: id } }),
+  dispatchEvent: () => true,
 }));
+context.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+context.FRAME_POINTERDOWN_EVENT = "kavibay:frame-pointerdown";
 context.document = { querySelectorAll: () => frames };
 handlers(script("./WidgetHost.vue"), ["raiseWidget", "onFramePointerDown", "onPeekHotkey"], context);
 const framePress = (source, instanceId = "pinned") => context.onFramePointerDown({

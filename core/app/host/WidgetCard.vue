@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { installContentZoom } from "./contentZoom";
+import { FRAME_POINTERDOWN_EVENT, installContentZoom } from "./contentZoom";
 import {
   computed,
   inject,
@@ -782,7 +782,7 @@ function onTitleKeydown(e: KeyboardEvent) {
 }
 
 /** Close menu/settings when pointer lands outside the open overlay (not the whole card). */
-function onDocPointerDown(e: PointerEvent) {
+function onDocPointerDown(e: Event) {
   const target = e.target as Node;
   if (
     menuOpen.value &&
@@ -820,9 +820,11 @@ function syncDocListeners() {
   if (need === docListening) return;
   if (need) {
     document.addEventListener("pointerdown", onDocPointerDown, true);
+    document.addEventListener(FRAME_POINTERDOWN_EVENT, onDocPointerDown, true);
     document.addEventListener("keydown", onKeydown, true);
   } else {
     document.removeEventListener("pointerdown", onDocPointerDown, true);
+    document.removeEventListener(FRAME_POINTERDOWN_EVENT, onDocPointerDown, true);
     document.removeEventListener("keydown", onKeydown, true);
   }
   docListening = need;
@@ -903,6 +905,7 @@ onUnmounted(() => {
   setOverlayClickThrough(false);
   if (docListening) {
     document.removeEventListener("pointerdown", onDocPointerDown, true);
+    document.removeEventListener(FRAME_POINTERDOWN_EVENT, onDocPointerDown, true);
     document.removeEventListener("keydown", onKeydown, true);
     docListening = false;
   }
