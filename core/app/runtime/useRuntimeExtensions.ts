@@ -367,6 +367,20 @@ export function useRuntimeExtensions() {
   }
 
   /**
+   * Allow or withdraw one permission of an installed package (the card's
+   * Settings > Permissions). Rust only grants what the manifest on disk asks for.
+   */
+  async function setPermission(id: string, permission: string, granted: boolean): Promise<void> {
+    installs.value = await invoke<RuntimeInstallRecord[]>("runtime_extensions_permission_set", {
+      id,
+      permission,
+      granted,
+    });
+    syncWidgetPackages(scanned.value, installs.value);
+    syncOverrides();
+  }
+
+  /**
    * Let package `id` stand in for built-in `builtinId`, or with `id: null`
    * reset the built-in to its original.
    *
@@ -414,6 +428,7 @@ export function useRuntimeExtensions() {
     rescan,
     list,
     setEnabled,
+    setPermission,
     setOverride,
     enabledHostRefs,
     getRuntimeHostRef,

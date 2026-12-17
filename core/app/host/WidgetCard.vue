@@ -46,6 +46,8 @@ const props = withDefaults(
     hideTitle: boolean;
     instanceId: string;
     hasSettings: boolean;
+    /** "Settings" opens the parent's settings window instead of the popover. */
+    settingsWindow?: boolean;
     /** When true, offer the extension's README in the widget menu. */
     hasAbout?: boolean;
     /** The owner can present this live card in the shared preview dialog. */
@@ -157,6 +159,8 @@ const emit = defineEmits<{
   /** Open the "What should be different?" field on this card. */
   "quick-edit": [];
   "toggle-chat": [];
+  /** "Settings" chosen while `settingsWindow` is set. */
+  "open-settings": [];
   hide: [];
   /** Leave the desk and open in the palette panel instead. */
   "move-to-panel": [];
@@ -539,7 +543,8 @@ function onCardPointerDown(event: PointerEvent) {
 /** Close menu and open the settings popover when available. */
 function openSettings() {
   menuOpen.value = false;
-  if (props.hasSettings) settingsOpen.value = true;
+  if (props.settingsWindow) emit("open-settings");
+  else if (props.hasSettings) settingsOpen.value = true;
 }
 
 /** Open the host-owned About dialog for this extension. */
@@ -1224,13 +1229,13 @@ watch(
         button, so it is not repeated here.
       -->
       <div
-        v-if="(hasSettings && slots.settings) || canShare || canEditInWizard || canCustomize || canResetToOriginal || hasAbout"
+        v-if="settingsWindow || (hasSettings && slots.settings) || canShare || canEditInWizard || canCustomize || canResetToOriginal || hasAbout"
         class="widget-menu-toolbar widget-menu-toolbar--settings widget-menu-toolbar--stack"
         role="group"
         aria-label="Widget"
       >
         <button
-          v-if="hasSettings && slots.settings"
+          v-if="settingsWindow || (hasSettings && slots.settings)"
           type="button"
           role="menuitem"
           class="widget-menu-tool widget-menu-tool--labeled"

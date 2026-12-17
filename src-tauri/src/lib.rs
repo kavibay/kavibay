@@ -954,6 +954,7 @@ pub fn run() {
             wizard::store::wizard_conversation_delete,
             runtime_extensions::installs::runtime_extensions_installs_list,
             runtime_extensions::installs::runtime_extensions_installs_set,
+            runtime_extensions::installs::runtime_extensions_permission_set,
             runtime_extensions::installs::runtime_extensions_override_set,
             runtime_extensions::installs::runtime_extensions_installs_import,
             runtime_extensions::installs::runtime_extensions_credential_users,
