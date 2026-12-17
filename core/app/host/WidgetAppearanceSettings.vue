@@ -20,6 +20,8 @@ import {
 const props = defineProps<{
   /** What the card draws: this instance's values over the manifest's. */
   effective: WidgetAppearance;
+  /** Shown under an "Appearance" tab, which already names the section. */
+  tabbed?: boolean;
   /** This instance's own values; undefined while it follows the manifest. */
   own: WidgetAppearance | undefined;
 }>();
@@ -63,8 +65,8 @@ function onNumber(key: "opacity" | "blur" | "radius", event: Event, scale = 1) {
 
 <template>
   <section class="appearance">
-    <header class="head">
-      <h3 class="title">Appearance</h3>
+    <header v-if="!tabbed || own" class="head" :class="{ 'head--tabbed': tabbed }">
+      <h3 v-if="!tabbed" class="title">Appearance</h3>
       <button v-if="own" type="button" class="reset" @click="emit('update', null)">
         Reset
       </button>
@@ -170,6 +172,8 @@ function onNumber(key: "opacity" | "blur" | "radius", event: Event, scale = 1) {
   align-items: center;
   justify-content: space-between;
 }
+
+.head--tabbed { justify-content: flex-end; }
 
 .title {
   margin: 0;

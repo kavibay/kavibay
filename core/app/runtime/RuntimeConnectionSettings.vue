@@ -6,7 +6,11 @@ import { widgetConnectionOwner, connectionEpoch } from "../settings/credentials/
 import CockpitWidgetSettings from "../extension-host/ui/CockpitWidgetSettings.vue";
 import { packageDefinitionId, extensionHost, instanceConfig, updateInstanceConfig } from "../extension-host/cockpit";
 
-const props = defineProps<{ packageId: string }>();
+const props = defineProps<{
+  packageId: string;
+  /** One half only, for the Connections and Settings sections of the settings window. */
+  part?: "connections" | "settings";
+}>();
 const instanceId = inject<string>("widgetInstanceId");
 if (!instanceId) throw new Error("widgetInstanceId missing");
 const boundId = instanceId;
@@ -39,12 +43,17 @@ function changed() {
 }
 </script>
 <template>
-  <ConnectionSelect :owner="widgetConnectionOwner(boundId)" :type-ids="types" :package-id="packageId" @changed="changed" />
-  <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="empty" class="runtime-settings-empty">
+  <template v-if="part !== 'settings'">
+    <ConnectionSelect :owner="widgetConnectionOwner(boundId)" :type-ids="types" :package-id="packageId" @changed="changed" />
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="part === 'connections' && loaded && !error && types.length === 0" class="runtime-settings-empty">
+      This widget uses no accounts.
+    </p>
+  </template>
+  <p v-if="!part && empty" class="runtime-settings-empty">
     This widget has nothing to set up. To change how it looks or works, use the chat button on the card.
   </p>
-  <CockpitWidgetSettings v-if="definitionId" :key="connectionEpoch" :definition-id="definitionId" />
+  <CockpitWidgetSettings v-if="part !== 'connections' && definitionId" :key="connectionEpoch" :definition-id="definitionId" />
 </template>
 
 <style scoped>

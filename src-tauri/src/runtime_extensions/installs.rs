@@ -852,6 +852,68 @@ pub fn runtime_extensions_installs_set(
     Ok(records)
 }
 
+/// The permissions a package's manifest asks for, read off disk.
+fn manifest_permissions(app: &AppHandle, ext_id: &str) -> Vec<String> {
+    let Some(root) = super::package_root_for(app, ext_id) else {
+        return Vec::new();
+    };
+    let Ok(text) = std::fs::read_to_string(root.join("manifest.json")) else {
+        return Vec::new();
+    };
+    serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|raw| raw.get("permissions").cloned())
+        .and_then(|list| serde_json::from_value::<Vec<String>>(list).ok())
+        .unwrap_or_default()
+}
+
+/// Allows or withdraws one permission of an installed package, from the
+/// card's Settings > Permissions.
+///
+/// Allowing is clamped like enabling: only a permission the manifest on disk
+/// asks for and the catalogue can grant. Allowing `network.declared` is the
+/// consent to the endpoints as they are now, so it records the current
+/// declaration hash. Withdrawing always works.
+#[tauri::command(rename_all = "camelCase")]
+pub fn runtime_extensions_permission_set(
+    app: AppHandle,
+    id: String,
+    permission: String,
+    granted: bool,
+) -> Result<Vec<InstallRecord>, String> {
+    let id = id.trim().to_string();
+    let mut records = load(&app)?;
+    let Some(record) = records.iter_mut().find(|record| record.id == id) else {
+        return Err("package is not installed".into());
+    };
+    if granted {
+        let requested = grantable_from_manifest(&manifest_permissions(&app, &id));
+        if !requested.contains(&permission) {
+            return Err("the package does not ask for this permission".into());
+        }
+        if !record.granted_permissions.contains(&permission) {
+            record.granted_permissions.push(permission.clone());
+        }
+        if permission == super::NETWORK_DECLARED {
+            record.api_hash = super::current_api_hash(&app, &id);
+        }
+    } else {
+        record
+            .granted_permissions
+            .retain(|held| held != &permission);
+        if permission == super::NETWORK_DECLARED {
+            if let Some(state) = app.try_state::<RuntimeHttpState>() {
+                state.forget(&id);
+            }
+        }
+    }
+    record.granted_permissions.sort();
+    record.granted_permissions.dedup();
+    let records = normalize(records);
+    save(&app, &records)?;
+    Ok(records)
+}
+
 /// One-time import of the records the frontend used to own.
 ///
 /// Called by the frontend with what it finds in `localStorage`; ignored once the

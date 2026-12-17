@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { invoke } from "@tauri-apps/api/core";
 import RuntimeExtensionFrame from "../runtime/RuntimeExtensionFrame.vue";
 import ContractPackageWidget from "../extension-host/ui/ContractPackageWidget.vue";
 import CockpitWidgetSettings from "../extension-host/ui/CockpitWidgetSettings.vue";
 import ConfigForm from "../extension-host/ui/ConfigForm.vue";
+import RuntimeConnectionSettings from "../runtime/RuntimeConnectionSettings.vue";
+import WidgetSettingsModal, { type WidgetSettingsSection } from "./WidgetSettingsModal.vue";
+import WidgetPermissions from "./WidgetPermissions.vue";
 import { frameSettingsValues, type FrameSettings } from "../runtime/frameSettings";
 import WidgetPreviewShare from "../extension-host/ui/WidgetPreviewShare.vue";
 import { tauriWidgetCapabilityTransport } from "../extension-host/tauriWidgetCapabilityTransport";
@@ -199,44 +201,8 @@ const cardVars = computed(() => ({
 const surfaceVars = computed(() => surfaceStyle(appearance.value));
 
 /**
- * Every runtime package carries the connections panel as its settings, but
- * most have no account to pick and no field to fill: the gear then opened an
- * empty box, and a package with its own in-widget ⚙ (a built-in's copy) seemed
- * to have lost its settings. Offered only when the panel has something in it.
- */
-const runtimePanelHasContent = ref(false);
-watch(
-  () => [props.def.origin, props.def.id, connectionEpoch.value] as const,
-  async ([origin, id]) => {
-    if (origin !== "runtime") return;
-    const definitionId = packageDefinitionId(id);
-    const fields = definitionId ? extensionHost.registry.widget(definitionId)?.widget.configuration : undefined;
-    if (fields && Object.keys(fields).length > 0) {
-      runtimePanelHasContent.value = true;
-      return;
-    }
-    try {
-      const types = await invoke<string[]>("connections_package_types", { id });
-      runtimePanelHasContent.value = types.length > 0;
-    } catch {
-      runtimePanelHasContent.value = true;
-    }
-  },
-  { immediate: true },
-);
-
-/** What the host's settings popover would show: the widget's own panel, Appearance, a chat grant. */
-const hostSettings = computed(
-  () =>
-    (Boolean(props.def.settingsComponent) && (props.def.origin !== "runtime" || runtimePanelHasContent.value)) ||
-    Boolean(contractSettingsId.value) ||
-    Boolean(props.def.appearanceEditable) ||
-    Boolean(props.instance.chat),
-);
-
-/**
  * A package's own settings (`kavibay.settings.define`, e.g. a built-in's
- * copy), drawn in the card menu's Settings popover with the same form the
+ * copy), drawn in the settings window with the same form the
  * original uses. Saving sends the values back to the package.
  */
 const frameSettings = ref<FrameSettings | null>(null);
@@ -253,7 +219,23 @@ function saveFrameSettings(saved: Record<string, unknown>) {
   frameSettingsSaved.value = values;
   frameSettingsEpoch.value += 1;
 }
-const hasSettings = computed(() => hostSettings.value || Boolean(frameSettings.value));
+/**
+ * The card menu's "Settings" opens a window like Kavibay's own Settings:
+ * Settings, Appearance, Connections and Permissions on the left.
+ */
+const settingsWindowOpen = ref(false);
+const settingsSection = ref<WidgetSettingsSection>("settings");
+function openSettingsWindow() {
+  settingsSection.value = "settings";
+  settingsWindowOpen.value = true;
+}
+/** A runtime package's own `configuration` fields, drawn by the host. */
+const runtimeConfigFields = computed(() => {
+  if (props.def.origin !== "runtime") return false;
+  const definitionId = packageDefinitionId(props.def.id);
+  const fields = definitionId ? extensionHost.registry.widget(definitionId)?.widget.configuration : undefined;
+  return Boolean(fields && Object.keys(fields).length > 0);
+});
 
 /** Playground widgets stay square while resizing; keep normal card chrome (border). */
 const isPlayground = computed(() => props.def.playground === true);
@@ -412,7 +394,9 @@ onBeforeUnmount(() => stopShareMove?.());
     :title="displayTitle"
     :hide-title="Boolean(instance.hideTitle)"
     :instance-id="instance.instanceId"
-    :has-settings="hasSettings"
+    :has-settings="true"
+    settings-window
+    @open-settings="openSettingsWindow"
     :has-about="true"
     :can-share="!sharing"
     :can-edit-in-wizard="wizardEditable"
@@ -497,7 +481,15 @@ onBeforeUnmount(() => stopShareMove?.());
     <template v-if="def.menuComponent" #menu>
       <component :is="def.menuComponent" />
     </template>
-    <template v-if="hasSettings" #settings>
+  </WidgetCard>
+  <WidgetSettingsModal
+    v-if="settingsWindowOpen"
+    v-model:section="settingsSection"
+    :title="displayTitle"
+    :instance-id="instance.instanceId"
+    @close="settingsWindowOpen = false"
+  >
+    <template #settings>
       <ConfigForm
         v-if="frameSettings"
         :key="frameSettingsEpoch"
@@ -506,7 +498,6 @@ onBeforeUnmount(() => stopShareMove?.());
         :values="frameSettings.values"
         @save="saveFrameSettings"
       />
-      <component v-if="def.settingsComponent && (def.origin !== 'runtime' || runtimePanelHasContent)" :is="def.settingsComponent" />
       <ScopedInstanceId
         v-else-if="contractSettingsId"
         :id="copyStateInstanceId(def, instance.instanceId)"
@@ -514,18 +505,32 @@ onBeforeUnmount(() => stopShareMove?.());
       >
         <CockpitWidgetSettings :definition-id="contractSettingsId" />
       </ScopedInstanceId>
-      <div v-if="instance.chat" class="chat-grant">
-        <span>Chat sends this widget's data to {{ instance.chat.model }}.</span>
-        <button type="button" @click="$emit('update:chat', null)">Revoke</button>
-      </div>
+      <RuntimeConnectionSettings v-else-if="runtimeConfigFields" :package-id="def.id" part="settings" />
+      <component v-else-if="def.origin !== 'runtime' && def.settingsComponent" :is="def.settingsComponent" />
+      <p v-else class="settings-empty">This widget has no settings.</p>
+    </template>
+    <template #appearance>
       <WidgetAppearanceSettings
         v-if="def.appearanceEditable"
+        tabbed
         :effective="appearance"
         :own="instance.appearance"
         @update="$emit('update:appearance', $event)"
       />
+      <p v-else class="settings-empty">
+        This widget's look is fixed. To change it, use the chat button on the card.
+      </p>
     </template>
-  </WidgetCard>
+    <template #connections>
+      <RuntimeConnectionSettings v-if="def.origin === 'runtime'" :package-id="def.id" part="connections" />
+      <p v-else class="settings-empty">
+        Built-in widgets use the accounts in Kavibay's Settings under Connections.
+      </p>
+    </template>
+    <template #permissions>
+      <WidgetPermissions :def="def" :chat="instance.chat" @revoke-chat="$emit('update:chat', null)" />
+    </template>
+  </WidgetSettingsModal>
   </div>
   </div>
   </WidgetPreviewShare>
@@ -554,6 +559,11 @@ onBeforeUnmount(() => stopShareMove?.());
   color: rgba(var(--fg-rgb), 0.9);
 }
 .original-updated button:hover { background: rgba(255, 255, 255, 0.16); }
+.settings-empty {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(var(--fg-rgb), 0.6);
+}
 .instance-share-stage, .instance-share-card { display: contents; }
 .instance-share-stage--open {
   display: flex;
