@@ -134,9 +134,13 @@ fn battery_info() -> Option<BatteryInfo> {
 /// Mounted volumes with a size. An empty card reader or DVD drive reports
 /// zero and is left out.
 fn disk_info() -> Vec<DiskInfo> {
-    let disks = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_storage());
+    // sysinfo 0.40 reports an unsupported platform as an error; that is "no disks".
+    let Ok(disks) =
+        Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_storage())
+    else {
+        return Vec::new();
+    };
     let mut list: Vec<DiskInfo> = disks
-        .list()
         .iter()
         .filter(|disk| disk.total_space() > 0)
         .map(|disk| DiskInfo {
@@ -155,11 +159,13 @@ fn disk_info() -> Vec<DiskInfo> {
 
 /// Byte counters of the connected hardware adapters (sysinfo drops virtual ones).
 fn network_totals() -> Vec<InterfaceTotals> {
-    Networks::new_with_refreshed_list()
-        .list()
+    let Ok(networks) = Networks::new_with_refreshed_list() else {
+        return Vec::new();
+    };
+    networks
         .iter()
         .map(|(name, data)| InterfaceTotals {
-            name: name.clone(),
+            name: name.to_string_lossy().into_owned(),
             received_bytes: data.total_received(),
             transmitted_bytes: data.total_transmitted(),
         })
@@ -210,11 +216,14 @@ fn top_processes(
 /// two refreshes behind it, while its numbers are still lifetime averages.
 fn sample_processes(cpu_count: usize) -> Option<Vec<ProcessInfo>> {
     let mut guard = process_list();
-    let list = guard.get_or_insert_with(|| ProcessList {
-        sys: System::new(),
-        refreshes: 0,
-        used: Instant::now(),
-    });
+    if guard.is_none() {
+        *guard = Some(ProcessList {
+            sys: System::new().ok()?,
+            refreshes: 0,
+            used: Instant::now(),
+        });
+    }
+    let list = guard.as_mut()?;
     list.sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
@@ -268,7 +277,7 @@ pub async fn widget_system_info(include: Option<Include>) -> Result<SystemInfo, 
         }
     }
 
-    let mut sys = System::new();
+    let mut sys = System::new().map_err(|error| format!("System info is unavailable: {error}"))?;
     sys.refresh_memory();
     sys.refresh_cpu_all();
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -281,9 +290,9 @@ pub async fn widget_system_info(include: Option<Include>) -> Result<SystemInfo, 
     };
 
     Ok(SystemInfo {
-        os_name: System::name().unwrap_or_else(|| "unknown".to_string()),
-        os_version: System::os_version().unwrap_or_else(|| "unknown".to_string()),
-        hostname: System::host_name().unwrap_or_else(|| "unknown".to_string()),
+        os_name: System::name().unwrap_or_else(|_| "unknown".to_string()),
+        os_version: System::os_version().unwrap_or_else(|_| "unknown".to_string()),
+        hostname: System::host_name().unwrap_or_else(|_| "unknown".to_string()),
         cpu_count: sys.cpus().len(),
         cpu_brand: sys
             .cpus()
@@ -295,7 +304,7 @@ pub async fn widget_system_info(include: Option<Include>) -> Result<SystemInfo, 
         cpu_usage_percent: sys.global_cpu_usage().clamp(0.0, 100.0),
         used_memory_mb: sys.used_memory() / 1024 / 1024,
         total_memory_mb: sys.total_memory() / 1024 / 1024,
-        uptime_secs: System::uptime(),
+        uptime_secs: System::uptime().unwrap_or(0),
         battery: battery_info(),
         disks: include.disks.then(disk_info),
         network: include.network.then(network_totals),

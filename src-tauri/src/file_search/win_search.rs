@@ -104,11 +104,11 @@ fn search_files(
         let name = file
             .Name()
             .map_err(|e| format!("file_name:{e}"))?
-            .to_string();
+            .to_string_lossy();
         let path = file
             .Path()
             .map_err(|e| format!("file_path:{e}"))?
-            .to_string();
+            .to_string_lossy();
         if path.is_empty() {
             continue;
         }
@@ -149,11 +149,11 @@ fn search_folders(
         let name = sub
             .Name()
             .map_err(|e| format!("folder_name:{e}"))?
-            .to_string();
+            .to_string_lossy();
         let path = sub
             .Path()
             .map_err(|e| format!("folder_path:{e}"))?
-            .to_string();
+            .to_string_lossy();
         if path.is_empty() {
             continue;
         }

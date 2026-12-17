@@ -20,7 +20,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use rsa::{
     pkcs8::{DecodePublicKey, EncodePrivateKey},
     traits::PublicKeyParts,
-    RsaPrivateKey, RsaPublicKey,
+    PrivateKey, PublicKey,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -179,7 +179,7 @@ impl Store {
 /// A self-signed RSA certificate, as the TV expects: the pairing secret hashes
 /// the RSA modulus and exponent, so another key type cannot pair at all.
 fn generate() -> Result<(Vec<u8>, Vec<u8>), String> {
-    let key = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)
+    let key = PrivateKey::new(&mut rand::rngs::SysRng, 2048)
         .map_err(|error| format!("could not generate a key: {error}"))?;
     let key_der = key
         .to_pkcs8_der()
@@ -211,15 +211,15 @@ fn fingerprint(cert: &[u8]) -> String {
         .collect()
 }
 
-fn rsa_public_key(cert: &[u8]) -> Result<RsaPublicKey, String> {
+fn rsa_public_key(cert: &[u8]) -> Result<PublicKey, String> {
     let cert = x509_cert::Certificate::from_der(cert)
         .map_err(|error| format!("unreadable certificate: {error}"))?;
     let spki = cert
-        .tbs_certificate
-        .subject_public_key_info
+        .tbs_certificate()
+        .subject_public_key_info()
         .to_der()
         .map_err(|error| error.to_string())?;
-    RsaPublicKey::from_public_key_der(&spki)
+    PublicKey::from_public_key_der(&spki)
         .map_err(|error| format!("certificate has no RSA key: {error}"))
 }
 
@@ -241,8 +241,9 @@ pub fn pairing_secret(
     let byte = |at: usize| u8::from_str_radix(&code[at..at + 2], 16).unwrap_or_default();
     let mut hash = Sha256::new();
     for key in [rsa_public_key(client_cert)?, rsa_public_key(server_cert)?] {
-        hash.update(key.n().to_bytes_be());
-        hash.update(key.e().to_bytes_be());
+        // Trimmed: the TV hashes the minimal unsigned bytes, not limb-padded ones.
+        hash.update(key.n().to_be_bytes_trimmed_vartime());
+        hash.update(key.e().to_be_bytes_trimmed_vartime());
     }
     hash.update([byte(2), byte(4)]);
     let secret = hash.finalize().to_vec();
@@ -319,14 +320,14 @@ mod tests {
     fn pairing_secret_checks_the_code_against_its_own_hash() {
         let (cert, _key) = generate().unwrap();
         let public = rsa_public_key(&cert).unwrap();
-        assert_eq!(public.e().to_bytes_be(), [1, 0, 1]);
-        assert_eq!(public.n().to_bytes_be().len(), 256);
+        assert_eq!(&*public.e().to_be_bytes_trimmed_vartime(), [1, 0, 1]);
+        assert_eq!(public.n().to_be_bytes_trimmed_vartime().len(), 256);
 
         // Work out which check byte goes with the tail "abcd", then type it.
         let mut hash = Sha256::new();
         for _ in 0..2 {
-            hash.update(public.n().to_bytes_be());
-            hash.update(public.e().to_bytes_be());
+            hash.update(public.n().to_be_bytes_trimmed_vartime());
+            hash.update(public.e().to_be_bytes_trimmed_vartime());
         }
         hash.update([0xab, 0xcd]);
         let expected = hash.finalize().to_vec();
