@@ -139,11 +139,11 @@ function satisfiesRange(version: string, range: string): boolean {
 
 /**
  * Contract versions this app still implements besides its own. Under caret
- * semantics `^0.1` refuses 0.2.0, yet 0.2 did not break the contract — and
+ * semantics `^0.1` refuses 0.2.0 and `^0.2` refuses 0.3.0, yet neither broke the contract — and
  * every widget a person saved with the Wizard says `^0.1`. Drop an entry only
  * when a release really breaks that contract.
  */
-const COMPATIBLE_ENGINES = ["0.1.0"];
+const COMPATIBLE_ENGINES = ["0.1.0", "0.2.0"];
 
 export function engineSupported(range: string): boolean {
   return [APP_VERSION, ...COMPATIBLE_ENGINES].some((version) => satisfiesRange(version, range));
