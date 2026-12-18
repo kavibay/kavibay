@@ -1,6 +1,6 @@
 [package]
 name = "kavibay"
-version = "0.3.0"
+version = "0.3.1"
 description = "Raycast-like launcher prototype"
 authors = ["you"]
 edition = "2021"

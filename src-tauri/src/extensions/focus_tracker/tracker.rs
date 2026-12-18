@@ -415,23 +415,18 @@ fn read_foreground_focus(cache: &mut Option<ForegroundCache>) -> Option<FocusKey
 }
 
 /// Reads the UTF-16 window title for `hwnd` (empty string when none).
+///
+/// `GetWindowTextW` would send a message to Kavibay's own windows and wait for
+/// the UI thread, which waits for this one in `shutdown_tracker`: a deadlock on
+/// quit and on "Restart to update". `InternalGetWindowText` sends nothing.
 #[cfg(windows)]
 fn read_window_title(hwnd: windows::Win32::Foundation::HWND) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextLengthW, GetWindowTextW};
+    use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;
 
-    unsafe {
-        let title_len = GetWindowTextLengthW(hwnd);
-        if title_len <= 0 {
-            return String::new();
-        }
-        let mut title_buf = vec![0u16; (title_len as usize) + 1];
-        let copied = GetWindowTextW(hwnd, &mut title_buf);
-        if copied > 0 {
-            String::from_utf16_lossy(&title_buf[..copied as usize])
-        } else {
-            String::new()
-        }
-    }
+    // Longer titles are cut, which is plenty to tell sessions apart.
+    let mut title_buf = [0u16; 1024];
+    let copied = unsafe { InternalGetWindowText(hwnd, &mut title_buf) };
+    String::from_utf16_lossy(&title_buf[..copied.max(0) as usize])
 }
 
 #[cfg(windows)]
@@ -475,6 +470,45 @@ fn process_base_name(pid: u32) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `shutdown_tracker` joins the poll thread from the UI thread. If reading a
+    /// title needed that thread to answer, quitting or updating would deadlock.
+    #[cfg(windows)]
+    #[test]
+    fn title_read_does_not_wait_for_the_window_thread() {
+        use std::sync::mpsc;
+        use windows::core::w;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPED,
+        };
+
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                w!("Kavibay Ü"),
+                WS_OVERLAPPED,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("create window");
+        let raw = hwnd.0 as isize;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || tx.send(read_window_title(HWND(raw as *mut _))));
+
+        // This thread owns the window and pumps no messages while it waits.
+        let title = rx.recv_timeout(Duration::from_secs(2));
+        let _ = unsafe { DestroyWindow(hwnd) };
+        assert_eq!(title.as_deref(), Ok("Kavibay Ü"));
+    }
 
     #[test]
     fn idle_threshold_boundary() {
