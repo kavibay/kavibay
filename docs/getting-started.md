@@ -1,14 +1,14 @@
 # Getting started
 
-**Version 0.1 targets Windows 10 and 11 only.** The Windows instructions below
-cover the supported release. Linux and macOS are outside v0.1; their source-build
+**Version 0.3 targets Windows 10 and 11 only.** The Windows instructions below
+cover the supported release. Linux and macOS are outside v0.3; their source-build
 notes are retained for development of the experimental ports. Architecture and
 contributor conventions are in [architecture.md](architecture.md) and
 [AGENTS.md](../AGENTS.md).
 
 **First start:** setup opens automatically. Choose whether to start at login
 and, on a multi-display system, which screen to cover. Continue with the short
-tour or choose **Skip the tour**. The v0.1 tour targets Windows and uses
+tour or choose **Skip the tour**. The v0.3 tour targets Windows and uses
 `notepad` as its app-search example.
 
 **Later starts:** Kavibay stays hidden in the tray. Tap `Ctrl` twice or
@@ -60,7 +60,7 @@ user without admin rights, and is **unsigned** — SmartScreen warns on first ru
 
 ## Run on Linux
 
-**Experimental and unsupported; outside v0.1.** These instructions are for
+**Experimental and unsupported; outside v0.3.** These instructions are for
 source development. The first-run tour still assumes Windows (`notepad`).
 
 Linux cannot save integration credentials because secure secret storage is not
@@ -112,7 +112,7 @@ The gear menu only appears once more than one session exists.
 
 ## Run on macOS
 
-**Experimental and unsupported; outside v0.1.** The source port is retained for
+**Experimental and unsupported; outside v0.3.** The source port is retained for
 development. Packaging and a platform-specific first-run tour are outside this
 release; the current tour still uses the Windows `notepad` example.
 

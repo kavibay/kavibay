@@ -13,7 +13,7 @@
 
 [![CI](https://github.com/kavibay/kavibay/actions/workflows/ci.yml/badge.svg)](https://github.com/kavibay/kavibay/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT-blue)](LICENSE)
-[![Platform](https://img.shields.io/badge/v0.1-Windows%20only-lightgrey)](#platforms)
+[![Platform](https://img.shields.io/badge/v0.3-Windows%20only-lightgrey)](#platforms)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app)
 [![Vue](https://img.shields.io/badge/Vue-3-42B883?logo=vuedotjs&logoColor=white)](https://vuejs.org)
 [![Rust](https://img.shields.io/badge/Rust-stable-000000?logo=rust&logoColor=white)](https://rustup.rs)
@@ -52,18 +52,20 @@ another window to manage.
   once, encrypted at rest, and resolved in Rust. A widget only ever learns
   *whether* it is connected.
 
-## What v0.1 is, and isn't
+## What v0.3 is, and isn't
 
-This is the first public release. Expect rough edges, and please report them.
+Kavibay is still early. Expect rough edges, and please report them.
 
 - **Windows 10 and 11 only.** macOS and Linux ports exist in the source, unsupported.
 - **A short list of integrations.** Data: GitHub, Linear, Notion, n8n, Spotify,
-  tado°, Fitbit, Google Calendar. Models: Anthropic, OpenAI, Cloudflare Workers AI.
-  A widget you build reads from these or from a public API that needs no key.
-- **Some accounts need your own developer app.** Spotify, Fitbit and Google
-  Calendar ask for a Client ID from their developer console; one-click sign-in
-  is not there yet. GitHub, Linear, Notion and n8n take a token, tado° signs in
-  with a code.
+  tado°, Fitbit, Google Calendar, Gmail, Todoist, Jira, Home Assistant, plus any
+  web page or JSON feed. Models: Anthropic, OpenAI (API key or ChatGPT plan),
+  OpenRouter, DeepSeek, Cloudflare Workers AI. A widget you build reads from these
+  or from a public API that needs no key.
+- **Some accounts need your own developer app.** Spotify, Fitbit, Google
+  Calendar and Gmail ask for a Client ID from their developer console; one-click
+  sign-in is not there yet. GitHub, Linear, Notion, n8n, Todoist, Jira and Home
+  Assistant take a token, tado° signs in with a code.
 - **The Wizard needs your own AI key** and costs a few cents per widget. Results
   vary with the model; asking for a fix or two is normal.
 - **No widget store yet.** What you build stays on your machine.
@@ -74,7 +76,7 @@ Bugs go to [Issues](https://github.com/kavibay/kavibay/issues), ideas to
 
 ## Install
 
-Version 0.1 runs on **Windows 10 and 11**. Grab the installer from the
+Version 0.3 runs on **Windows 10 and 11**. Grab the installer from the
 [latest release](https://github.com/kavibay/kavibay/releases/latest) — a
 standalone `.exe` and `SHA256SUMS.txt` are attached too. No Windows machine?
 [Try it in the browser](https://kavibay.com/) instead.
@@ -219,7 +221,7 @@ point for saving and permissions. → [AI features](#ai-features)
 
 ## Keys
 
-These are the Windows shortcuts for version 0.1.
+These are the Windows shortcuts for version 0.3.
 
 | Key | Does |
 |---|---|
@@ -269,15 +271,15 @@ widget you deleted comes back from `Ctrl+Z` empty.
 
 ## Platforms
 
-**Version 0.1 supports Windows 10 and 11 only.** Linux and macOS are outside its
+**Version 0.3 supports Windows 10 and 11 only.** Linux and macOS are outside its
 release scope. Their existing source ports are experimental and unsupported.
 The notes below describe development builds and their known limitations.
 
 | | Status |
 |---|---|
-| **Windows 11 / 10** | The supported v0.1 target, including the first-run tour and credential storage. |
-| **Linux (X11 / Wayland)** | Outside v0.1. Cannot save integration credentials: secure secret storage is not implemented. The tour still uses Windows examples such as `notepad`. Window behavior also depends on X11 vs. Wayland. [Experimental source-build notes](docs/getting-started.md#run-on-linux) |
-| **macOS** | Outside v0.1. Experimental source port; packaging and a platform-specific first-run tour are not part of this release. [Development notes](docs/getting-started.md#run-on-macos) |
+| **Windows 11 / 10** | The supported v0.3 target, including the first-run tour and credential storage. |
+| **Linux (X11 / Wayland)** | Outside v0.3. Cannot save integration credentials: secure secret storage is not implemented. The tour still uses Windows examples such as `notepad`. Window behavior also depends on X11 vs. Wayland. [Experimental source-build notes](docs/getting-started.md#run-on-linux) |
+| **macOS** | Outside v0.3. Experimental source port; packaging and a platform-specific first-run tour are not part of this release. [Development notes](docs/getting-started.md#run-on-macos) |
 
 ## Where your things live
 
