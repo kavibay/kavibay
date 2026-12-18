@@ -3,7 +3,7 @@ name: PR title
 # PRs are squash-merged, so the title becomes the commit message and the line in the
 # auto-generated release notes. This is the whole changelog process.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
