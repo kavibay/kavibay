@@ -1,7 +1,7 @@
 name: Label PR
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -10,10 +10,11 @@ permissions:
 
 jobs:
   label:
+    # A fork's token is read-only under `pull_request`, so its PRs are labelled by hand.
+    # `pull_request_target` could label them, but GitHub blocks it on public repositories.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      # pull_request_target is required so fork PRs can be labelled, and is safe here
-      # only because this job never checks out or runs the PR's code.
       - uses: actions/labeler@v7
         with:
           configuration-path: .github/labeler.yml
