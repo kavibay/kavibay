@@ -108,7 +108,7 @@ cairo-rs = { version = "0.22", features = ["png"] }
 clipboard-win = "5"
 webview2-com = "0.39"
 winreg = "0.56"
-tauri-winrt-notification = "0.8.1"
+tauri-winrt-notification = "0.9.0"
 windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
